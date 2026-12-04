@@ -1,6 +1,6 @@
-package com.intern.taskmanager.repository;
+package com.taskmanager.repository;
 
-import com.intern.taskmanager.model.Task;
+import com.taskmanager.model.Task;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;

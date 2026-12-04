@@ -1,7 +1,7 @@
-package com.intern.taskmanager.controller;
+package com.taskmanager.controller;
 
-import com.intern.taskmanager.model.User;
-import com.intern.taskmanager.service.UserService;
+import com.taskmanager.model.User;
+import com.taskmanager.service.UserService;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.HttpStatus;

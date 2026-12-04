@@ -1,9 +1,9 @@
-package com.intern.taskmanager.service;
+package com.taskmanager.service;
 
-import com.intern.taskmanager.exception.ApiException;
-import com.intern.taskmanager.model.User;
-import com.intern.taskmanager.repository.TaskRepository;
-import com.intern.taskmanager.repository.UserRepository;
+import com.taskmanager.exception.ApiException;
+import com.taskmanager.model.User;
+import com.taskmanager.repository.TaskRepository;
+import com.taskmanager.repository.UserRepository;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;

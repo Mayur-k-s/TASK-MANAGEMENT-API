@@ -1,4 +1,4 @@
-package com.intern.taskmanager.exception;
+package com.taskmanager.exception;
 
 import java.util.LinkedHashMap;
 import java.util.Map;

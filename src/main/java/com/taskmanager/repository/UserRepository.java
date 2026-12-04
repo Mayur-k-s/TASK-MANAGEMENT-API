@@ -1,6 +1,6 @@
-package com.intern.taskmanager.repository;
+package com.taskmanager.repository;
 
-import com.intern.taskmanager.model.User;
+import com.taskmanager.model.User;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;

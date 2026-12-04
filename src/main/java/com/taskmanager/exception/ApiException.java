@@ -1,4 +1,4 @@
-package com.intern.taskmanager.exception;
+package com.taskmanager.exception;
 
 import org.springframework.http.HttpStatus;
 

@@ -11,7 +11,7 @@
         <relativePath/>
     </parent>
 
-    <groupId>com.intern</groupId>
+    <groupId>com</groupId>
     <artifactId>task-management-api</artifactId>
     <version>0.0.1-SNAPSHOT</version>
     <name>task-management-api</name>

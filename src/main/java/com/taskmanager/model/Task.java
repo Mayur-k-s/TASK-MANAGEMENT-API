@@ -1,4 +1,4 @@
-package com.intern.taskmanager.model;
+package com.taskmanager.model;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
