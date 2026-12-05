@@ -19,6 +19,7 @@ public class UserRepository {
     private long nextId = 1;
 
     public UserRepository() {
+        System.out.println(">>> UserRepository created");
         if (FILE.exists() && FILE.length() > 0) {
             users.addAll(MAPPER.readValue(FILE, new TypeReference<List<User>>() {}));
             for (User u : users) {

@@ -4,6 +4,7 @@ import com.taskmanager.model.User;
 import com.taskmanager.service.UserService;
 import jakarta.validation.Valid;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
@@ -11,9 +12,18 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/users")
 public class UserController {
 
-    private final UserService service;
+    private UserService service;   // not final: the setter assigns it after creation
 
-    public UserController(UserService service) {
+    public UserController() {
+        // optional demo: runs BEFORE Spring calls the setter
+        System.out.println("UserController constructor, service = " + service);   // prints null
+    }
+// Setter injection: Spring calls this after creating the controller.
+// Works, but the service isn't final and is null until Spring calls the setter.
+// For required dependencies, constructor injection is preferred.
+    @Autowired
+    public void setService(UserService service) {
+        System.out.println("UserController setter called, service = " + service); // now filled
         this.service = service;
     }
 

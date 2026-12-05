@@ -5,22 +5,23 @@ import com.taskmanager.model.TaskStatus;
 import com.taskmanager.service.TaskService;
 import jakarta.validation.Valid;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/tasks")
 public class TaskController {
+// Field injection: Spring sets this private field directly after creating the object.
+// Short, but the field can't be final and the class can't be built without Spring. Constructor injection preferred.
+    @Autowired
+    private TaskService service;   // Spring fills this directly, after the object is created
 
-    private final TaskService service;
-
-    public TaskController(TaskService service) {
-        this.service = service;
+    public TaskController() {
+        // optional demo: the field is still empty here
+        System.out.println("TaskController constructor, service = " + service);   // prints null
     }
 
-    // GET /api/tasks              -> all tasks
-    // GET /api/tasks?status=DONE  -> filter by status
-    // GET /api/tasks?userId=1     -> filter by user (can combine both)
     @GetMapping
     public List<Task> search(@RequestParam(required = false) TaskStatus status,
                              @RequestParam(required = false) Long userId) {
