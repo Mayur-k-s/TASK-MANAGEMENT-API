@@ -1,11 +1,11 @@
 package com.taskmanager.service;
 
-import com.taskmanager.exception.ApiException;
+import com.taskmanager.exception.unchecked.ConflictException;
+import com.taskmanager.exception.unchecked.ResourceNotFoundException;
 import com.taskmanager.model.User;
 import com.taskmanager.repository.TaskRepository;
 import com.taskmanager.repository.UserRepository;
 import java.util.List;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -23,27 +23,27 @@ public class UserService {
         return users.findAll();
     }
 
-    public User getById(Long id) {
+     public User getById(Long id) {
         return users.findById(id)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User " + id + " not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("User", id));
     }
 
     public User create(User user) {
         checkEmailNotTaken(user.email(), null);
-        return users.save(new User(null, user.name(), user.email()));
+        return users.save(new User(null, user.name().trim(), user.email()));
     }
 
     public User update(Long id, User user) {
         getById(id); // 404 if missing
         checkEmailNotTaken(user.email(), id);
-        return users.save(new User(id, user.name(), user.email()));
+        return users.save(new User(id, user.name().trim(), user.email()));
     }
 
     public void delete(Long id) {
         getById(id);
         boolean hasTasks = tasks.findAll().stream().anyMatch(t -> t.userId().equals(id));
         if (hasTasks) {
-            throw new ApiException(HttpStatus.CONFLICT, "User " + id + " still has tasks; delete them first");
+            throw new ConflictException("User " + id + " still has tasks; delete them first");
         }
         users.deleteById(id);
     }
@@ -51,7 +51,7 @@ public class UserService {
     private void checkEmailNotTaken(String email, Long ownId) {
         for (User u : users.findAll()) {
             if (u.email().equalsIgnoreCase(email) && !u.id().equals(ownId)) {
-                throw new ApiException(HttpStatus.CONFLICT, "Email " + email + " is already used");
+                throw new ConflictException("Email " + email + " is already used");
             }
         }
     }

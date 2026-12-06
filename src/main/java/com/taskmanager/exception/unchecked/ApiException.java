@@ -1,8 +1,8 @@
-package com.taskmanager.exception;
+package com.taskmanager.exception.unchecked;
 
 import org.springframework.http.HttpStatus;
 
-/** One exception for all "business" errors; it carries the HTTP status to return. */
+/** Base for unchecked HTTP/business-rule exceptions that do not require caller declarations. */
 public class ApiException extends RuntimeException {
 
     private final HttpStatus status;

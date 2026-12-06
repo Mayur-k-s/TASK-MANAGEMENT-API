@@ -1,7 +1,12 @@
 package com.taskmanager.repository;
 
+import com.taskmanager.exception.checked.DataStorageException;
 import com.taskmanager.model.Task;
 import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -62,5 +67,16 @@ public class TaskRepository {
     private void writeFile() {
         FILE.getParentFile().mkdirs();
         MAPPER.writeValue(FILE, tasks);
+    }
+
+    /** Checked operation: callers must explicitly handle export failures. */
+    public synchronized void exportJsonTo(Path destination) throws DataStorageException {
+        try {
+            Files.createDirectories(destination.toAbsolutePath().getParent());
+            Files.writeString(destination, MAPPER.writeValueAsString(new ArrayList<>(tasks)),
+                    StandardCharsets.UTF_8);
+        } catch (IOException ex) {
+            throw new DataStorageException("Could not export tasks to " + destination, ex);
+        }
     }
 }

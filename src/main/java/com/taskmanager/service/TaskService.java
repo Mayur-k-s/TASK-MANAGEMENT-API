@@ -1,11 +1,10 @@
 package com.taskmanager.service;
 
-import com.taskmanager.exception.ApiException;
+import com.taskmanager.exception.unchecked.ResourceNotFoundException;
 import com.taskmanager.model.Task;
 import com.taskmanager.model.TaskStatus;
 import com.taskmanager.repository.TaskRepository;
 import java.util.List;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -29,7 +28,7 @@ public class TaskService {
 
     public Task getById(Long id) {
         return tasks.findById(id)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Task " + id + " not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Task", id));
     }
 
     public Task create(Task task) {
