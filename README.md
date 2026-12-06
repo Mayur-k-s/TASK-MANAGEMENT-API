@@ -30,7 +30,8 @@ Built as **Mini Project 1** of the intern training plan.
 - **Consistent error responses** for 400, 404 and 409 cases
 - **File-based storage** in `data/users.json` and `data/tasks.json`; data survives restarts
 - Layered design: controller → service → repository
-- 15 unit tests and a ready-to-run Postman collection
+- 26 unit tests, including service and model-validation edge cases
+- A ready-to-run Postman collection for manual HTTP testing
 - A small web page to try everything from the browser
 
 ## Tech stack
@@ -79,37 +80,41 @@ task-management-api/
 ├── README.md
 ├── postman/
 │   └── Task-Management-API.postman_collection.json
-├── data/                              (created at runtime, git-ignored)
+├── data/                              (created at runtime)
 │   ├── users.json
 │   └── tasks.json
 └── src/
-    ├── main/
-    │   ├── java/com/taskmanager/
-    │   │   ├── TaskManagerApplication.java     starts Spring Boot
-    │   │   ├── controller/
-    │   │   │   ├── UserController.java         /api/users endpoints
-    │   │   │   └── TaskController.java         /api/tasks endpoints
-    │   │   ├── service/
-    │   │   │   ├── UserService.java            user business rules
-    │   │   │   └── TaskService.java            task business rules
-    │   │   ├── repository/
-    │   │   │   ├── UserRepository.java         reads/writes users.json
-    │   │   │   └── TaskRepository.java         reads/writes tasks.json
-    │   │   ├── model/
-    │   │   │   ├── User.java
-    │   │   │   ├── Task.java
-    │   │   │   └── TaskStatus.java             TODO, IN_PROGRESS, DONE
-    │   │   └── exception/
-    │   │       ├── ApiException.java           error that carries an HTTP status
-    │   │       └── GlobalExceptionHandler.java turns exceptions into JSON responses
-    │   └── resources/
-    │       ├── application.properties
-    │       └── static/index.html               the web page
-    └── test/java/com/taskmanager/service/
-        ├── UserServiceTest.java
-        ├── TaskServiceTest.java
-        ├── FakeUserRepository.java             in-memory test helpers
-        └── FakeTaskRepository.java
+    ├── main/java/com/taskmanager/
+    │   ├── TaskManagerApplication.java
+    │   ├── controller/
+    │   │   ├── UserController.java
+    │   │   └── TaskController.java
+    │   ├── service/
+    │   │   ├── UserService.java
+    │   │   └── TaskService.java
+    │   ├── repository/
+    │   │   ├── UserRepository.java
+    │   │   └── TaskRepository.java
+    │   ├── model/
+    │   │   ├── User.java
+    │   │   ├── Task.java
+    │   │   └── TaskStatus.java
+    │   └── exception/
+    │       ├── checked/
+    │       │   └── DataStorageException.java
+    │       ├── unchecked/
+    │       │   ├── ApiException.java
+    │       │   ├── ConflictException.java
+    │       │   └── ResourceNotFoundException.java
+    │       └── GlobalExceptionHandler.java
+    └── test/java/com/taskmanager/
+        ├── model/
+        │   └── ModelValidationTest.java
+        └── service/
+            ├── UserServiceTest.java
+            ├── TaskServiceTest.java
+            ├── FakeUserRepository.java
+            └── FakeTaskRepository.java
 ```
 
 ### How a request flows
@@ -211,42 +216,48 @@ Because there is no database, these rules play the role of foreign-key and uniqu
 
 ## Error handling
 
-All errors from the application's own rules use the same JSON shape.
+The project separates **unchecked exceptions** from **checked exceptions**.
 
-**Business rule errors** (`404`, `409`):
+### Exception hierarchy
 
-```json
-{
-  "status": 404,
-  "message": "User 99 not found"
-}
-```
+| Class | Package | Type | Status | When it occurs |
+|---|---|---|---:|---|
+| `ApiException` | `com.taskmanager.exception.unchecked` | Unchecked (`RuntimeException`) | Configurable | Base class for application/business-rule errors |
+| `ConflictException` | `com.taskmanager.exception.unchecked` | Unchecked | `409 Conflict` | Duplicate email or deleting a user who still has tasks |
+| `ResourceNotFoundException` | `com.taskmanager.exception.unchecked` | Unchecked | `404 Not Found` | A missing user, task, or task owner |
+| `DataStorageException` | `com.taskmanager.exception.checked` | Checked (`Exception`) | `500 Internal Server Error` | A file export/storage operation fails |
 
-**Validation errors** (`400`) list every failing field:
+### `ApiException`
 
-```json
-{
-  "status": 400,
-  "message": "Validation failed",
-  "errors": {
-    "title": "title is required",
-    "userId": "userId is required"
-  }
-}
-```
+`ApiException` is the base unchecked exception for API/business-rule failures. It stores an HTTP `HttpStatus`, provides `getStatus()`, and allows handlers or tests to read the intended status. It extends `RuntimeException`, so callers do not need `throws` declarations or try/catch blocks.
 
-### Status codes used
+### `ConflictException`
 
-| Code | Meaning | Examples |
-|---|---|---|
-| `200` | OK | Successful read or update |
-| `201` | Created | New user or task |
-| `204` | No content | Successful delete |
-| `400` | Bad request | Missing field, invalid email, unknown status value, malformed JSON |
-| `404` | Not found | Unknown id, task for a user that doesn't exist |
-| `409` | Conflict | Duplicate email, deleting a user who still has tasks |
+`ConflictException` extends `ApiException` and always uses HTTP `409 Conflict`. It is thrown when:
 
-> Errors raised by Spring itself (for example malformed JSON or an unknown URL) use Spring's default error format instead.
+- a create or update uses an email already assigned to another user
+- a user is deleted while tasks still reference that user
+
+### `ResourceNotFoundException`
+
+`ResourceNotFoundException` extends `ApiException` and always uses HTTP `404 Not Found`. Its message has the form `<resource> <id> not found`, such as `User 99 not found` or `Task 42 not found`. It is used for unknown users/tasks and missing task owners.
+
+### `DataStorageException`
+
+`DataStorageException` extends `Exception`, making it a checked exception. Methods that throw it must declare `throws DataStorageException` or catch it. `TaskRepository.exportJsonTo(...)` wraps an underlying `IOException` in this exception and provides a meaningful export failure message.
+
+Checked exceptions require explicit handling of recoverable failures. Unchecked exceptions represent application-rule failures that do not require every layer to declare or catch them.
+
+### `GlobalExceptionHandler`
+
+`GlobalExceptionHandler` uses `@RestControllerAdvice` to translate exceptions into JSON responses:
+
+- `handleApi(ApiException)` handles the unchecked business-rule hierarchy
+- `handleValidation(MethodArgumentNotValidException)` handles Bean Validation errors and combines multiple messages for a field
+- `handleUnreadable(HttpMessageNotReadableException)` handles malformed/missing JSON and invalid enum values
+- `handleTypeMismatch(MethodArgumentTypeMismatchException)` handles invalid query/path values
+- `handleDataStorage(DataStorageException)` handles checked storage/export failures as HTTP `500`
+- `handleOther(Exception)` handles unexpected failures as HTTP `500`
 
 ## Example requests
 
@@ -285,7 +296,7 @@ curl -X POST localhost:8080/api/tasks \
 
 Import `postman/Task-Management-API.postman_collection.json` into Postman and run the collection with the **Collection Runner**.
 
-- 24 requests in four folders: Users, Tasks, Error cases, Cleanup
+- 32 requests in four folders: Users, Tasks, Error cases, Cleanup
 - Ids are passed between requests automatically
 - Each request has checks for the expected status code
 - The *Error cases* folder contains requests that are meant to fail, to show validation and error handling
@@ -295,7 +306,7 @@ Start the application before running it.
 
 ## Web page
 
-With the app running, open **http://localhost:8080/** for a simple page that lets you:
+With the app running, open **http://localhost:8080/** for a simple page to try out the API:
 
 - add and delete users
 - add tasks and assign an owner
@@ -311,12 +322,13 @@ The page lives in `src/main/resources/static/index.html`. Spring Boot serves it 
 mvn test
 ```
 
-15 unit tests cover the service layer.
+26 JUnit 5 unit tests cover service behavior and model validation.
 
 | Test class | Tests | Covers |
-|---|---|---|
-| `UserServiceTest` | 7 | ID assignment, duplicate email (409), unknown user (404), changing email, deleting a user who has tasks (409) |
-| `TaskServiceTest` | 8 | Default status, owner must exist (404), search by status/user/both, reassigning owner, delete |
+|---|---:|---|
+| `UserServiceTest` | 9 | Create/get/update/delete, duplicate email, missing users, task constraints, and edge cases |
+| `TaskServiceTest` | 11 | Default status, missing owners/tasks, search combinations, reassignment, update, and delete cases |
+| `ModelValidationTest` | 6 | Blank/null fields, invalid email/status, maximum lengths, and boundary-valid values |
 
 The tests use in-memory fake repositories (`FakeUserRepository`, `FakeTaskRepository`), so they never touch the real `data/` files and don't need Spring to start.
 
@@ -330,9 +342,9 @@ Per-test results are in `target/surefire-reports/` after a run.
 
 **Avoiding a circular dependency.** `TaskService` depends on `UserService` (to check that an owner exists). `UserService` therefore depends on `TaskRepository`, not `TaskService`, to check whether a user still has tasks. If both services depended on each other, Spring couldn't create either of them.
 
-**One custom exception.** `ApiException` carries an HTTP status and a message. A single `@RestControllerAdvice` class turns it into the JSON response, so controllers and services need no try/catch. It is unchecked (`RuntimeException`), so it passes through every layer without `throws` declarations.
+**Checked and unchecked exceptions.** `ApiException`, `ConflictException`, and `ResourceNotFoundException` form the unchecked hierarchy used for REST/business-rule failures. `DataStorageException` is checked and represents recoverable file/export failures. `GlobalExceptionHandler` centralizes JSON response conversion for both exception families and framework validation/parsing exceptions.
 
-**File storage behind the repositories.** Data is kept in memory and written to a JSON file after every change. A write goes to a temporary file first and is then moved into place, so a crash can't leave a half-written file. Because only the two repository classes know about files, moving to PostgreSQL or MySQL later means replacing those two classes. Controllers and services stay the same.
+**File storage behind the repositories.** Data is loaded from and written directly to the JSON files by the repository classes. Controllers and services do not perform file operations, so storage can later be replaced by a database with minimal changes to the rest of the application.
 
 **Models double as request bodies.** `User` and `Task` are Java records that carry the validation annotations and are used directly in the API. This keeps the project small. A larger project would add separate request and response classes.
 

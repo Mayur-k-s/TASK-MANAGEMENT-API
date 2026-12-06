@@ -3,7 +3,7 @@ package com.taskmanager.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import com.taskmanager.exception.ApiException;
+import com.taskmanager.exception.unchecked.ApiException;
 import com.taskmanager.model.Task;
 import com.taskmanager.model.TaskStatus;
 import com.taskmanager.model.User;
@@ -100,5 +100,32 @@ class TaskServiceTest {
         service.delete(created.id());
 
         assertThrows(ApiException.class, () -> service.getById(created.id()));
+    }
+
+    @Test
+    void updateMissingTaskIsNotFound() {
+        ApiException ex = assertThrows(ApiException.class,
+                () -> service.update(99L,
+                        new Task(null, "Missing", null, TaskStatus.TODO, mayur.id())));
+
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatus());
+    }
+
+    @Test
+    void updateTaskWithMissingOwnerIsNotFound() {
+        Task created = service.create(new Task(null, "t1", null, TaskStatus.TODO, mayur.id()));
+
+        ApiException ex = assertThrows(ApiException.class,
+                () -> service.update(created.id(),
+                        new Task(null, "t1", null, TaskStatus.DONE, 99L)));
+
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatus());
+    }
+
+    @Test
+    void deleteMissingTaskIsNotFound() {
+        ApiException ex = assertThrows(ApiException.class, () -> service.delete(99L));
+
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatus());
     }
 }

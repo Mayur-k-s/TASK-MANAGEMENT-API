@@ -3,7 +3,7 @@ package com.taskmanager.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import com.taskmanager.exception.ApiException;
+import com.taskmanager.exception.unchecked.ApiException;
 import com.taskmanager.model.Task;
 import com.taskmanager.model.TaskStatus;
 import com.taskmanager.model.User;
@@ -86,5 +86,20 @@ class UserServiceTest {
         service.delete(user.id());
 
         assertEquals(0, service.getAll().size());
+    }
+
+    @Test
+    void updateMissingUserIsNotFound() {
+        ApiException ex = assertThrows(ApiException.class,
+                () -> service.update(99L, new User(null, "Missing", "missing@example.com")));
+
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatus());
+    }
+
+    @Test
+    void deleteMissingUserIsNotFound() {
+        ApiException ex = assertThrows(ApiException.class, () -> service.delete(99L));
+
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatus());
     }
 }
