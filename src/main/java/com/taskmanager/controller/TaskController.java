@@ -1,6 +1,9 @@
 package com.taskmanager.controller;
 
-import com.taskmanager.model.Task;
+import com.taskmanager.dto.request.CreateTaskRequest;
+import com.taskmanager.dto.request.UpdateTaskRequest;
+import com.taskmanager.dto.response.CreateTaskResponse;
+import com.taskmanager.dto.response.TaskResponse;
 import com.taskmanager.model.TaskStatus;
 import com.taskmanager.service.TaskService;
 import jakarta.validation.Valid;
@@ -22,25 +25,25 @@ public class TaskController {
     // GET /api/tasks?status=DONE  -> filter by status
     // GET /api/tasks?userId=1     -> filter by user (can combine both)
     @GetMapping
-    public List<Task> search(@RequestParam(required = false) TaskStatus status,
-                             @RequestParam(required = false) Long userId) {
+    public List<TaskResponse> search(@RequestParam(required = false) TaskStatus status,
+                                     @RequestParam(required = false) Long userId) {
         return service.search(status, userId);
     }
 
     @GetMapping("/{id}")
-    public Task getById(@PathVariable Long id) {
+    public TaskResponse getById(@PathVariable Long id) {
         return service.getById(id);
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Task create(@Valid @RequestBody Task task) {
-        return service.create(task);
+    public CreateTaskResponse create(@Valid @RequestBody CreateTaskRequest request) {
+        return service.create(request);
     }
 
     @PutMapping("/{id}")
-    public Task update(@PathVariable Long id, @Valid @RequestBody Task task) {
-        return service.update(id, task);
+    public TaskResponse update(@PathVariable Long id, @Valid @RequestBody UpdateTaskRequest request) {
+        return service.update(id, request);
     }
 
     @DeleteMapping("/{id}")

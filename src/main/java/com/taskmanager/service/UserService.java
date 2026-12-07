@@ -1,7 +1,12 @@
 package com.taskmanager.service;
 
-import com.taskmanager.exception.unchecked.ConflictException;
+import com.taskmanager.dto.request.CreateUserRequest;
+import com.taskmanager.dto.request.UpdateUserRequest;
+import com.taskmanager.dto.response.CreateUserResponse;
+import com.taskmanager.dto.response.UserResponse;
+import com.taskmanager.exception.unchecked.EmailConflictException;
 import com.taskmanager.exception.unchecked.ResourceNotFoundException;
+import com.taskmanager.exception.unchecked.UserTaskConflictException;
 import com.taskmanager.model.User;
 import com.taskmanager.repository.TaskRepository;
 import com.taskmanager.repository.UserRepository;
@@ -19,39 +24,44 @@ public class UserService {
         this.tasks = tasks;
     }
 
-    public List<User> getAll() {
-        return users.findAll();
+    public List<UserResponse> getAll() {
+        return users.findAll().stream().map(UserResponse::from).toList();
     }
 
-     public User getById(Long id) {
-        return users.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("User", id));
+    public UserResponse getById(Long id) {
+        return UserResponse.from(find(id));
     }
 
-    public User create(User user) {
-        checkEmailNotTaken(user.email(), null);
-        return users.save(new User(null, user.name().trim(), user.email()));
+    public CreateUserResponse create(CreateUserRequest request) {
+        checkEmailNotTaken(request.email(), null);
+        User saved = users.save(new User(null, request.name().trim(), request.email()));
+        return CreateUserResponse.from(saved);
     }
 
-    public User update(Long id, User user) {
-        getById(id); // 404 if missing
-        checkEmailNotTaken(user.email(), id);
-        return users.save(new User(id, user.name().trim(), user.email()));
+    public UserResponse update(Long id, UpdateUserRequest request) {
+        find(id);
+        checkEmailNotTaken(request.email(), id);
+        User saved = users.save(new User(id, request.name().trim(), request.email()));
+        return UserResponse.from(saved);
     }
 
     public void delete(Long id) {
-        getById(id);
+        find(id);
         boolean hasTasks = tasks.findAll().stream().anyMatch(t -> t.userId().equals(id));
         if (hasTasks) {
-            throw new ConflictException("User " + id + " still has tasks; delete them first");
+            throw new UserTaskConflictException(id);
         }
         users.deleteById(id);
+    }
+
+    private User find(Long id) {
+        return users.findById(id).orElseThrow(() -> new ResourceNotFoundException("User", id));
     }
 
     private void checkEmailNotTaken(String email, Long ownId) {
         for (User u : users.findAll()) {
             if (u.email().equalsIgnoreCase(email) && !u.id().equals(ownId)) {
-                throw new ConflictException("Email " + email + " is already used");
+                throw new EmailConflictException(email);
             }
         }
     }

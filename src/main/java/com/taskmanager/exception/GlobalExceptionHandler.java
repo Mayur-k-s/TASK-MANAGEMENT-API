@@ -1,6 +1,6 @@
 package com.taskmanager.exception;
 
-import com.taskmanager.exception.checked.DataStorageException;
+import com.taskmanager.exception.checked.TaskExportException;
 import com.taskmanager.exception.unchecked.ApiException;
 import com.taskmanager.model.TaskStatus;
 import java.util.Arrays;
@@ -22,7 +22,7 @@ public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
-    /** Our own rule errors: ResourceNotFoundException (404), ConflictException (409), ApiException. */
+    /** API exceptions include not-found and domain conflict conditions, plus the base API error. */
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<Map<String, Object>> handleApi(ApiException ex) {
         return ResponseEntity.status(ex.getStatus())
@@ -54,10 +54,10 @@ public class GlobalExceptionHandler {
                 "message", "Invalid value '" + ex.getValue() + "' for parameter '" + ex.getName() + "'"));
     }
 
-    /** Checked file-storage failures are handled explicitly before the catch-all. */
-    @ExceptionHandler(DataStorageException.class)
-    public ResponseEntity<Map<String, Object>> handleDataStorage(DataStorageException ex) {
-        log.error("Data export failed", ex);
+    /** Task export failures are handled explicitly before the catch-all. */
+    @ExceptionHandler(TaskExportException.class)
+    public ResponseEntity<Map<String, Object>> handleTaskExport(TaskExportException ex) {
+        log.error("Task export failed", ex);
         return ResponseEntity.status(500).body(Map.of(
                 "status", 500,
                 "message", ex.getMessage()));

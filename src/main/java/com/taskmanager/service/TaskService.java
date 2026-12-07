@@ -1,5 +1,9 @@
 package com.taskmanager.service;
 
+import com.taskmanager.dto.request.CreateTaskRequest;
+import com.taskmanager.dto.request.UpdateTaskRequest;
+import com.taskmanager.dto.response.CreateTaskResponse;
+import com.taskmanager.dto.response.TaskResponse;
 import com.taskmanager.exception.unchecked.ResourceNotFoundException;
 import com.taskmanager.model.Task;
 import com.taskmanager.model.TaskStatus;
@@ -19,35 +23,47 @@ public class TaskService {
     }
 
     /** status and userId are optional filters (null = don't filter). */
-    public List<Task> search(TaskStatus status, Long userId) {
+    public List<TaskResponse> search(TaskStatus status, Long userId) {
         return tasks.findAll().stream()
                 .filter(t -> status == null || t.status() == status)
                 .filter(t -> userId == null || t.userId().equals(userId))
+                .map(TaskResponse::from)
                 .toList();
     }
 
-    public Task getById(Long id) {
-        return tasks.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Task", id));
+    public TaskResponse getById(Long id) {
+        return TaskResponse.from(find(id));
     }
 
-    public Task create(Task task) {
-        userService.getById(task.userId()); // 404 if the user doesn't exist
-        return tasks.save(new Task(null, task.title(), task.description(), statusOrDefault(task), task.userId()));
+    public CreateTaskResponse create(CreateTaskRequest request) {
+        userService.getById(request.userId());
+        Task saved = tasks.save(toTask(null, request));
+        return CreateTaskResponse.from(saved);
     }
 
-    public Task update(Long id, Task task) {
-        getById(id);
-        userService.getById(task.userId());
-        return tasks.save(new Task(id, task.title(), task.description(), statusOrDefault(task), task.userId()));
+    public TaskResponse update(Long id, UpdateTaskRequest request) {
+        find(id);
+        userService.getById(request.userId());
+        Task saved = tasks.save(toTask(id, request));
+        return TaskResponse.from(saved);
     }
 
     public void delete(Long id) {
-        getById(id);
+        find(id);
         tasks.deleteById(id);
     }
 
-    private TaskStatus statusOrDefault(Task task) {
-        return task.status() == null ? TaskStatus.TODO : task.status();
+    private Task find(Long id) {
+        return tasks.findById(id).orElseThrow(() -> new ResourceNotFoundException("Task", id));
+    }
+
+    /** Request -> stored model. A missing status becomes TODO. */
+    private Task toTask(Long id, CreateTaskRequest request) {
+        TaskStatus status = request.status() == null ? TaskStatus.TODO : request.status();
+        return new Task(id, request.title(), request.description(), status, request.userId());
+    }
+
+    private Task toTask(Long id, UpdateTaskRequest request) {
+        return new Task(id, request.title(), request.description(), request.status(), request.userId());
     }
 }

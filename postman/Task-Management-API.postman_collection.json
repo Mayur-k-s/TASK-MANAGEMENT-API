@@ -1,15 +1,15 @@
 {
   "info": {
     "name": "Task Management API",
-    "description": "Users and Tasks REST API (file storage). Run the folders in order with the Collection Runner: ids are passed between requests through collection variables.\n\nFolder 3 contains requests that are meant to fail, to show validation and error handling.",
+    "description": "Users and Tasks REST API (file storage). Run the folders in order with the Collection Runner: IDs and test inputs are passed between requests through collection variables.\n\nFolder 1 & 2 cover main CRUD flows, search filters, whitespace trimming, and boundary lengths.\nFolder 3 covers validation, enum/type mismatches, malformed JSON, method/media-type errors, 404s, and 409 conflicts.\nFolder 4 cleans up all created test records and verifies deletion.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
     {
-      "name": "1. Users",
+      "name": "1. Users - Main & Edge Cases",
       "item": [
         {
-          "name": "Create user",
+          "name": "Create user (main)",
           "request": {
             "method": "POST",
             "header": [
@@ -37,7 +37,7 @@
                 }
               }
             },
-            "description": "Creates a user and saves the new id in {{userId}} for the next requests."
+            "description": "Creates a user and stores id in {{userId}}."
           },
           "event": [
             {
@@ -45,8 +45,9 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "// unique email each run, so the collection can be re-run against the same data files",
-                  "pm.collectionVariables.set(\"userEmail\", \"user\" + Date.now() + \"@example.com\");"
+                  "// unique email each run so collection can run cleanly against existing data files",
+                  "const suffix = Date.now() + \"_\" + Math.floor(1000 + Math.random() * 9000);",
+                  "pm.collectionVariables.set(\"userEmail\", \"user\" + suffix + \"@example.com\");"
                 ]
               }
             },
@@ -56,15 +57,145 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 201 (created)\", function () { pm.response.to.have.status(201); });",
-                  "pm.test(\"Response has an id\", function () { pm.expect(pm.response.json().id).to.be.a(\"number\"); });",
-                  "pm.collectionVariables.set(\"userId\", pm.response.json().id);"
+                  "pm.test(\"Response has id, name, and email\", function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.id).to.be.a(\"number\");",
+                  "    pm.expect(data.name).to.eql(\"Mayur\");",
+                  "    pm.expect(data.email).to.eql(pm.collectionVariables.get(\"userEmail\"));",
+                  "    pm.collectionVariables.set(\"userId\", data.id);",
+                  "});"
                 ]
               }
             }
           ]
         },
         {
-          "name": "List users",
+          "name": "Create second user (trims name whitespace & allows Unicode letter)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"  José 2nd  \",\n  \"email\": \"{{userEmail2}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Verifies leading/trailing whitespace is trimmed from name and Unicode letters + digits are accepted."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const suffix = Date.now() + \"_\" + Math.floor(1000 + Math.random() * 9000);",
+                  "pm.collectionVariables.set(\"userEmail2\", \"jose\" + suffix + \"@example.com\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 201 (created)\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"Name is trimmed and Unicode/digits preserved\", function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.id).to.be.a(\"number\");",
+                  "    pm.expect(data.id).to.not.eql(Number(pm.collectionVariables.get(\"userId\")));",
+                  "    pm.expect(data.name).to.eql(\"José 2nd\");",
+                  "    pm.expect(data.email).to.eql(pm.collectionVariables.get(\"userEmail2\"));",
+                  "    pm.collectionVariables.set(\"userId2\", data.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create user (boundary: 100-char name & 254-char email)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"{{maxUserName}}\",\n  \"email\": \"{{maxUserEmail}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Tests exact maximum allowed lengths: name=100, email=254."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const name100 = \"A\".repeat(100);",
+                  "const local = (\"u\" + Date.now() + \"r\" + Math.floor(1000 + Math.random() * 9000)).padEnd(40, \"a\").slice(0, 40);",
+                  "const domain = \"b\".repeat(60) + \".\" + \"c\".repeat(60) + \".\" + \"d\".repeat(60) + \".\" + \"e\".repeat(26) + \".com\";",
+                  "const email254 = local + \"@\" + domain;",
+                  "pm.collectionVariables.set(\"maxUserName\", name100);",
+                  "pm.collectionVariables.set(\"maxUserEmail\", email254);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 201 (created)\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"Boundary lengths accepted\", function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.id).to.be.a(\"number\");",
+                  "    pm.expect(data.name.length).to.eql(100);",
+                  "    pm.expect(data.email.length).to.eql(254);",
+                  "    pm.collectionVariables.set(\"boundaryUserId\", data.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List all users",
           "request": {
             "method": "GET",
             "header": [],
@@ -86,7 +217,17 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });",
-                  "pm.test(\"Response is an array\", function () { pm.expect(pm.response.json()).to.be.an(\"array\"); });"
+                  "pm.test(\"Response is a non-empty array with valid user objects\", function () {",
+                  "    const arr = pm.response.json();",
+                  "    pm.expect(arr).to.be.an(\"array\").that.is.not.empty;",
+                  "    arr.forEach(u => {",
+                  "        pm.expect(u).to.have.all.keys(\"id\", \"name\", \"email\");",
+                  "    });",
+                  "    const ids = arr.map(u => u.id);",
+                  "    pm.expect(ids).to.include(Number(pm.collectionVariables.get(\"userId\")));",
+                  "    pm.expect(ids).to.include(Number(pm.collectionVariables.get(\"userId2\")));",
+                  "    pm.expect(ids).to.include(Number(pm.collectionVariables.get(\"boundaryUserId\")));",
+                  "});"
                 ]
               }
             }
@@ -116,14 +257,19 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });",
-                  "pm.test(\"Returns the same user\", function () { pm.expect(pm.response.json().id).to.eql(Number(pm.collectionVariables.get(\"userId\"))); });"
+                  "pm.test(\"Returns the created user with exact fields\", function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.id).to.eql(Number(pm.collectionVariables.get(\"userId\")));",
+                  "    pm.expect(data.name).to.eql(\"Mayur\");",
+                  "    pm.expect(data.email).to.eql(pm.collectionVariables.get(\"userEmail\"));",
+                  "});"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Update user",
+          "name": "Update user (keep own email)",
           "request": {
             "method": "PUT",
             "header": [
@@ -151,7 +297,8 @@
                   "language": "json"
                 }
               }
-            }
+            },
+            "description": "Updating a user while keeping their own email must succeed without 409 conflict."
           },
           "event": [
             {
@@ -160,7 +307,194 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });",
-                  "pm.test(\"Name changed\", function () { pm.expect(pm.response.json().name).to.eql(\"Mayur Updated\"); });"
+                  "pm.test(\"Name updated and id/email preserved\", function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.id).to.eql(Number(pm.collectionVariables.get(\"userId\")));",
+                  "    pm.expect(data.name).to.eql(\"Mayur Updated\");",
+                  "    pm.expect(data.email).to.eql(pm.collectionVariables.get(\"userEmail\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update user (keep own email in different case & trim name)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/{{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "{{userId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"  Mayur Final  \",\n  \"email\": \"{{userEmailAltCase}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Edge case: updating own email with changed casing must still match ownId and succeed."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const email = pm.collectionVariables.get(\"userEmail\");",
+                  "pm.collectionVariables.set(\"userEmailAltCase\", email.toUpperCase());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Name trimmed and case-changed own email accepted\", function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.name).to.eql(\"Mayur Final\");",
+                  "    pm.expect(data.email).to.eql(pm.collectionVariables.get(\"userEmailAltCase\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update user (change to new unique email)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/{{boundaryUserId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "{{boundaryUserId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Boundary Updated\",\n  \"email\": \"{{boundaryUserEmailUpdated}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const suffix = Date.now() + \"_\" + Math.floor(1000 + Math.random() * 9000);",
+                  "pm.collectionVariables.set(\"boundaryUserEmailUpdated\", \"boundary\" + suffix + \"@example.com\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Name and email both updated\", function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.id).to.eql(Number(pm.collectionVariables.get(\"boundaryUserId\")));",
+                  "    pm.expect(data.name).to.eql(\"Boundary Updated\");",
+                  "    pm.expect(data.email).to.eql(pm.collectionVariables.get(\"boundaryUserEmailUpdated\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete user without tasks",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/{{boundaryUserId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "{{boundaryUserId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 204 (no content)\", function () { pm.response.to.have.status(204); });",
+                  "pm.test(\"Response body is empty\", function () { pm.expect(pm.response.text() || \"\").to.eql(\"\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify deleted user returns 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/{{boundaryUserId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "{{boundaryUserId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404 (not found)\", function () { pm.response.to.have.status(404); });",
+                  "pm.test(\"Error message mentions User not found\", function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.status).to.eql(404);",
+                  "    pm.expect(data.message).to.include(\"not found\");",
+                  "});"
                 ]
               }
             }
@@ -169,10 +503,10 @@
       ]
     },
     {
-      "name": "2. Tasks",
+      "name": "2. Tasks - Main & Edge Cases",
       "item": [
         {
-          "name": "Create task (status defaults to TODO)",
+          "name": "Create task (status omitted -> TODO, description omitted -> null)",
           "request": {
             "method": "POST",
             "header": [
@@ -193,7 +527,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"title\": \"Write README\",\n  \"description\": \"Document the endpoints\",\n  \"userId\": \"{{userId}}\"\n}",
+              "raw": "{\n  \"title\": \"Write README\",\n  \"userId\": {{userId}}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -208,15 +542,22 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 201 (created)\", function () { pm.response.to.have.status(201); });",
-                  "pm.test(\"Status defaulted to TODO\", function () { pm.expect(pm.response.json().status).to.eql(\"TODO\"); });",
-                  "pm.collectionVariables.set(\"taskId\", pm.response.json().id);"
+                  "pm.test(\"Status defaults to TODO and description is null\", function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.id).to.be.a(\"number\");",
+                  "    pm.expect(data.title).to.eql(\"Write README\");",
+                  "    pm.expect(data.description).to.be.null;",
+                  "    pm.expect(data.status).to.eql(\"TODO\");",
+                  "    pm.expect(data.userId).to.eql(Number(pm.collectionVariables.get(\"userId\")));",
+                  "    pm.collectionVariables.set(\"taskId\", data.id);",
+                  "});"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Create task with status",
+          "name": "Create task (explicit IN_PROGRESS status & description)",
           "request": {
             "method": "POST",
             "header": [
@@ -237,7 +578,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"title\": \"Build frontend\",\n  \"description\": \"Simple page\",\n  \"status\": \"IN_PROGRESS\",\n  \"userId\": \"{{userId}}\"\n}",
+              "raw": "{\n  \"title\": \"Build frontend\",\n  \"description\": \"Simple page\",\n  \"status\": \"IN_PROGRESS\",\n  \"userId\": {{userId}}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -252,8 +593,129 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 201 (created)\", function () { pm.response.to.have.status(201); });",
-                  "pm.test(\"Status kept\", function () { pm.expect(pm.response.json().status).to.eql(\"IN_PROGRESS\"); });",
-                  "pm.collectionVariables.set(\"taskId2\", pm.response.json().id);"
+                  "pm.test(\"Explicit status and fields preserved\", function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.id).to.be.a(\"number\");",
+                  "    pm.expect(data.title).to.eql(\"Build frontend\");",
+                  "    pm.expect(data.description).to.eql(\"Simple page\");",
+                  "    pm.expect(data.status).to.eql(\"IN_PROGRESS\");",
+                  "    pm.expect(data.userId).to.eql(Number(pm.collectionVariables.get(\"userId\")));",
+                  "    pm.collectionVariables.set(\"taskId2\", data.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create task (DONE status & boundary: 100-char title, 500-char description)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"{{maxTitle}}\",\n  \"description\": \"{{maxDescription}}\",\n  \"status\": \"DONE\",\n  \"userId\": {{userId2}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Tests explicit DONE status plus exact maximum lengths (title=100, description=500) on second user."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"maxTitle\", \"T\".repeat(100));",
+                  "pm.collectionVariables.set(\"maxDescription\", \"D\".repeat(500));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 201 (created)\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"Boundary lengths and DONE status accepted\", function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.id).to.be.a(\"number\");",
+                  "    pm.expect(data.title.length).to.eql(100);",
+                  "    pm.expect(data.description.length).to.eql(500);",
+                  "    pm.expect(data.status).to.eql(\"DONE\");",
+                  "    pm.expect(data.userId).to.eql(Number(pm.collectionVariables.get(\"userId2\")));",
+                  "    pm.collectionVariables.set(\"taskId3\", data.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create task (explicit null status -> TODO, digits-only title, empty description)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"12345\",\n  \"description\": \"\",\n  \"status\": null,\n  \"userId\": {{userId2}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Edge case: unlike User.name, Task.title allows digits without letters; explicit null status defaults to TODO; empty string description is preserved."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 201 (created)\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"Null status defaults to TODO and digits title/empty description accepted\", function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.id).to.be.a(\"number\");",
+                  "    pm.expect(data.title).to.eql(\"12345\");",
+                  "    pm.expect(data.description).to.eql(\"\");",
+                  "    pm.expect(data.status).to.eql(\"TODO\");",
+                  "    pm.expect(data.userId).to.eql(Number(pm.collectionVariables.get(\"userId2\")));",
+                  "    pm.collectionVariables.set(\"taskId4\", data.id);",
+                  "});"
                 ]
               }
             }
@@ -281,14 +743,71 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });"
+                  "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response is an array containing all created tasks\", function () {",
+                  "    const arr = pm.response.json();",
+                  "    pm.expect(arr).to.be.an(\"array\").that.is.not.empty;",
+                  "    arr.forEach(t => {",
+                  "        pm.expect(t).to.have.all.keys(\"id\", \"title\", \"description\", \"status\", \"userId\");",
+                  "        pm.expect([\"TODO\", \"IN_PROGRESS\", \"DONE\"]).to.include(t.status);",
+                  "    });",
+                  "    const ids = arr.map(t => t.id);",
+                  "    pm.expect(ids).to.include(Number(pm.collectionVariables.get(\"taskId\")));",
+                  "    pm.expect(ids).to.include(Number(pm.collectionVariables.get(\"taskId2\")));",
+                  "    pm.expect(ids).to.include(Number(pm.collectionVariables.get(\"taskId3\")));",
+                  "    pm.expect(ids).to.include(Number(pm.collectionVariables.get(\"taskId4\")));",
+                  "});"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Search tasks by status",
+          "name": "Search tasks with empty query params (?status=&userId= returns all)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks?status=&userId=",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": ""
+                },
+                {
+                  "key": "userId",
+                  "value": ""
+                }
+              ]
+            },
+            "description": "Edge case: empty optional query parameters are treated as null (unfiltered)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Returns all tasks including taskId and taskId3\", function () {",
+                  "    const ids = pm.response.json().map(t => t.id);",
+                  "    pm.expect(ids).to.include(Number(pm.collectionVariables.get(\"taskId\")));",
+                  "    pm.expect(ids).to.include(Number(pm.collectionVariables.get(\"taskId3\")));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Search tasks by status (TODO)",
           "request": {
             "method": "GET",
             "header": [],
@@ -316,7 +835,96 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });",
-                  "pm.test(\"Every task is TODO\", function () { pm.response.json().forEach(t => pm.expect(t.status).to.eql(\"TODO\")); });"
+                  "pm.test(\"Non-empty TODO results include taskId and taskId4\", function () {",
+                  "    const arr = pm.response.json();",
+                  "    pm.expect(arr).to.be.an(\"array\").that.is.not.empty;",
+                  "    arr.forEach(t => pm.expect(t.status).to.eql(\"TODO\"));",
+                  "    const ids = arr.map(t => t.id);",
+                  "    pm.expect(ids).to.include(Number(pm.collectionVariables.get(\"taskId\")));",
+                  "    pm.expect(ids).to.include(Number(pm.collectionVariables.get(\"taskId4\")));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Search tasks by status (IN_PROGRESS)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks?status=IN_PROGRESS",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "IN_PROGRESS"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Non-empty IN_PROGRESS results include taskId2\", function () {",
+                  "    const arr = pm.response.json();",
+                  "    pm.expect(arr).to.be.an(\"array\").that.is.not.empty;",
+                  "    arr.forEach(t => pm.expect(t.status).to.eql(\"IN_PROGRESS\"));",
+                  "    const ids = arr.map(t => t.id);",
+                  "    pm.expect(ids).to.include(Number(pm.collectionVariables.get(\"taskId2\")));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Search tasks by status (DONE)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks?status=DONE",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "DONE"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Non-empty DONE results include taskId3\", function () {",
+                  "    const arr = pm.response.json();",
+                  "    pm.expect(arr).to.be.an(\"array\").that.is.not.empty;",
+                  "    arr.forEach(t => pm.expect(t.status).to.eql(\"DONE\"));",
+                  "    const ids = arr.map(t => t.id);",
+                  "    pm.expect(ids).to.include(Number(pm.collectionVariables.get(\"taskId3\")));",
+                  "});"
                 ]
               }
             }
@@ -351,14 +959,23 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });",
-                  "pm.test(\"Every task belongs to the user\", function () { const id = Number(pm.collectionVariables.get(\"userId\")); pm.response.json().forEach(t => pm.expect(t.userId).to.eql(id)); });"
+                  "pm.test(\"Only tasks belonging to userId are returned\", function () {",
+                  "    const uid = Number(pm.collectionVariables.get(\"userId\"));",
+                  "    const arr = pm.response.json();",
+                  "    pm.expect(arr).to.be.an(\"array\").that.is.not.empty;",
+                  "    arr.forEach(t => pm.expect(t.userId).to.eql(uid));",
+                  "    const ids = arr.map(t => t.id);",
+                  "    pm.expect(ids).to.include(Number(pm.collectionVariables.get(\"taskId\")));",
+                  "    pm.expect(ids).to.include(Number(pm.collectionVariables.get(\"taskId2\")));",
+                  "    pm.expect(ids).to.not.include(Number(pm.collectionVariables.get(\"taskId3\")));",
+                  "});"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Search tasks by status and user",
+          "name": "Search tasks by status and user (matching)",
           "request": {
             "method": "GET",
             "header": [],
@@ -389,7 +1006,98 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });"
+                  "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Every task matches both status=IN_PROGRESS and userId\", function () {",
+                  "    const uid = Number(pm.collectionVariables.get(\"userId\"));",
+                  "    const arr = pm.response.json();",
+                  "    pm.expect(arr).to.be.an(\"array\").that.is.not.empty;",
+                  "    arr.forEach(t => {",
+                  "        pm.expect(t.status).to.eql(\"IN_PROGRESS\");",
+                  "        pm.expect(t.userId).to.eql(uid);",
+                  "    });",
+                  "    const ids = arr.map(t => t.id);",
+                  "    pm.expect(ids).to.include(Number(pm.collectionVariables.get(\"taskId2\")));",
+                  "    pm.expect(ids).to.not.include(Number(pm.collectionVariables.get(\"taskId\")));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Search tasks by status and user (no match -> empty array)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks?status=DONE&userId={{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "DONE"
+                },
+                {
+                  "key": "userId",
+                  "value": "{{userId}}"
+                }
+              ]
+            },
+            "description": "Valid filter combination with no matches must return 200 and an empty array."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Returns empty array when no tasks match\", function () {",
+                  "    pm.expect(pm.response.json()).to.be.an(\"array\").that.is.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Search tasks by unknown userId (returns empty array, not 404)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks?userId=999999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ],
+              "query": [
+                {
+                  "key": "userId",
+                  "value": "999999"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Returns empty array for unknown userId\", function () {",
+                  "    pm.expect(pm.response.json()).to.be.an(\"array\").that.is.empty;",
+                  "});"
                 ]
               }
             }
@@ -418,14 +1126,22 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });"
+                  "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Returns exact task details\", function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.id).to.eql(Number(pm.collectionVariables.get(\"taskId\")));",
+                  "    pm.expect(data.title).to.eql(\"Write README\");",
+                  "    pm.expect(data.description).to.be.null;",
+                  "    pm.expect(data.status).to.eql(\"TODO\");",
+                  "    pm.expect(data.userId).to.eql(Number(pm.collectionVariables.get(\"userId\")));",
+                  "});"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Update task (PUT replaces the whole task)",
+          "name": "Update task (PUT replaces whole task and moves to DONE)",
           "request": {
             "method": "PUT",
             "header": [
@@ -447,7 +1163,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"title\": \"Write README\",\n  \"description\": \"Done\",\n  \"status\": \"DONE\",\n  \"userId\": \"{{userId}}\"\n}",
+              "raw": "{\n  \"title\": \"Write README v2\",\n  \"description\": \"Done\",\n  \"status\": \"DONE\",\n  \"userId\": {{userId}}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -462,7 +1178,66 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });",
-                  "pm.test(\"Status is DONE\", function () { pm.expect(pm.response.json().status).to.eql(\"DONE\"); });"
+                  "pm.test(\"All fields replaced accurately\", function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.id).to.eql(Number(pm.collectionVariables.get(\"taskId\")));",
+                  "    pm.expect(data.title).to.eql(\"Write README v2\");",
+                  "    pm.expect(data.description).to.eql(\"Done\");",
+                  "    pm.expect(data.status).to.eql(\"DONE\");",
+                  "    pm.expect(data.userId).to.eql(Number(pm.collectionVariables.get(\"userId\")));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update task (reassign to another user and clear description to null)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskId4}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{taskId4}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Reassigned task\",\n  \"description\": null,\n  \"status\": \"IN_PROGRESS\",\n  \"userId\": {{userId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Edge case: reassigns task from userId2 to userId and clears description to null."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Task reassigned and description cleared\", function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.id).to.eql(Number(pm.collectionVariables.get(\"taskId4\")));",
+                  "    pm.expect(data.title).to.eql(\"Reassigned task\");",
+                  "    pm.expect(data.description).to.be.null;",
+                  "    pm.expect(data.status).to.eql(\"IN_PROGRESS\");",
+                  "    pm.expect(data.userId).to.eql(Number(pm.collectionVariables.get(\"userId\")));",
+                  "});"
                 ]
               }
             }
@@ -471,10 +1246,10 @@
       ]
     },
     {
-      "name": "3. Error cases (these are supposed to fail)",
+      "name": "3. Error & Validation Cases",
       "item": [
         {
-          "name": "400 - create user with empty body fields",
+          "name": "400 - create user with empty fields",
           "request": {
             "method": "POST",
             "header": [
@@ -510,14 +1285,20 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 400 (validation)\", function () { pm.response.to.have.status(400); });",
-                  "pm.test(\"Field errors are listed\", function () { const e = pm.response.json().errors; pm.expect(e).to.have.property(\"name\"); pm.expect(e).to.have.property(\"email\"); });"
+                  "pm.test(\"Validation error envelope and field errors returned\", function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.status).to.eql(400);",
+                  "    pm.expect(body.message).to.eql(\"Validation failed\");",
+                  "    pm.expect(body.errors).to.have.property(\"name\");",
+                  "    pm.expect(body.errors).to.have.property(\"email\");",
+                  "});"
                 ]
               }
             }
           ]
         },
         {
-          "name": "400 - invalid email format",
+          "name": "400 - create user with whitespace-only fields",
           "request": {
             "method": "POST",
             "header": [
@@ -538,7 +1319,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Test\",\n  \"email\": \"not-an-email\"\n}",
+              "raw": "{\n  \"name\": \"   \",\n  \"email\": \"   \"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -553,187 +1334,11 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 400 (validation)\", function () { pm.response.to.have.status(400); });",
-                  "pm.test(\"Email error shown\", function () { pm.expect(pm.response.json().errors).to.have.property(\"email\"); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "400 - create task without title and owner",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/tasks",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "tasks"
-              ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"title\": \"\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 400 (validation)\", function () { pm.response.to.have.status(400); });",
-                  "pm.test(\"Both fields reported\", function () { const e = pm.response.json().errors; pm.expect(e).to.have.property(\"title\"); pm.expect(e).to.have.property(\"userId\"); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "400 - invalid status value in search",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/tasks?status=FINISHED",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "tasks"
-              ],
-              "query": [
-                {
-                  "key": "status",
-                  "value": "FINISHED"
-                }
-              ]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 400 (bad status)\", function () { pm.response.to.have.status(400); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "404 - user not found",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/users/999999",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "users",
-                "999999"
-              ]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 404\", function () { pm.response.to.have.status(404); });",
-                  "pm.test(\"Message mentions: not found\", function () { pm.expect(pm.response.json().message).to.include(\"not found\"); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "404 - task not found",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/tasks/999999",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "tasks",
-                "999999"
-              ]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 404\", function () { pm.response.to.have.status(404); });",
-                  "pm.test(\"Message mentions: not found\", function () { pm.expect(pm.response.json().message).to.include(\"not found\"); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "404 - create task for a user that does not exist",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/tasks",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "tasks"
-              ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"title\": \"Orphan task\",\n  \"userId\": 999999\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 404\", function () { pm.response.to.have.status(404); });",
-                  "pm.test(\"Message mentions: not found\", function () { pm.expect(pm.response.json().message).to.include(\"not found\"); });"
+                  "pm.test(\"Whitespace-only fields rejected by @NotBlank\", function () {",
+                  "    const e = pm.response.json().errors;",
+                  "    pm.expect(e).to.have.property(\"name\");",
+                  "    pm.expect(e).to.have.property(\"email\");",
+                  "});"
                 ]
               }
             }
@@ -776,14 +1381,470 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });",
-                  "pm.test(\"Null fields are reported\", function () { const e = pm.response.json().errors; pm.expect(e).to.have.property(\"name\"); pm.expect(e).to.have.property(\"email\"); });"
+                  "pm.test(\"Null fields are reported\", function () {",
+                  "    const e = pm.response.json().errors;",
+                  "    pm.expect(e.name).to.include(\"name is required\");",
+                  "    pm.expect(e.email).to.include(\"email is required\");",
+                  "});"
                 ]
               }
             }
           ]
         },
         {
-          "name": "400 - create task with null title and owner",
+          "name": "400 - create user with missing JSON keys",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Missing fields are reported\", function () {",
+                  "    const e = pm.response.json().errors;",
+                  "    pm.expect(e).to.have.property(\"name\");",
+                  "    pm.expect(e).to.have.property(\"email\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - create user with name having no letters",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"12345!@#\",\n  \"email\": \"valid@example.com\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Tests @Pattern requiring at least one Unicode letter in user name."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Name letter requirement error returned\", function () {",
+                  "    const e = pm.response.json().errors;",
+                  "    pm.expect(e.name).to.include(\"name must contain at least one letter\");",
+                  "    pm.expect(e).to.not.have.property(\"email\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - create user with invalid email format",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Test\",\n  \"email\": \"not-an-email\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400 (validation)\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Email format error returned\", function () {",
+                  "    const e = pm.response.json().errors;",
+                  "    pm.expect(e.email).to.include(\"email is not valid\");",
+                  "    pm.expect(e).to.not.have.property(\"name\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - create user with whitespace around email",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Test\",\n  \"email\": \" mayur@example.com \"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Edge case: email is not trimmed and @Email rejects surrounding spaces."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400 (validation)\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Email error returned\", function () {",
+                  "    pm.expect(pm.response.json().errors.email).to.include(\"email is not valid\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - create user exceeding max lengths (name > 100, email > 254)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"{{longName}}\",\n  \"email\": \"{{longEmail}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"longName\", \"A\".repeat(101));",
+                  "const local = \"a\".repeat(40);",
+                  "const domain = \"b\".repeat(60) + \".\" + \"c\".repeat(60) + \".\" + \"d\".repeat(60) + \".\" + \"e\".repeat(27) + \".com\";",
+                  "pm.collectionVariables.set(\"longEmail\", local + \"@\" + domain); // 40 + 1 + 214 = 255 chars"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Max length errors returned for both name and email\", function () {",
+                  "    const e = pm.response.json().errors;",
+                  "    pm.expect(e.name).to.include(\"name must be at most 100 characters\");",
+                  "    pm.expect(e.email).to.include(\"email must be at most 254 characters\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - update user with invalid fields",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/{{userIdFallback}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "{{userIdFallback}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"999\",\n  \"email\": \"bad-email\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"userIdFallback\", pm.collectionVariables.get(\"userId\") || \"1\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Both name and email validation errors returned\", function () {",
+                  "    const e = pm.response.json().errors;",
+                  "    pm.expect(e.name).to.include(\"name must contain at least one letter\");",
+                  "    pm.expect(e.email).to.include(\"email is not valid\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - create task without title and userId",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400 (validation)\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Both title and userId reported\", function () {",
+                  "    const e = pm.response.json().errors;",
+                  "    pm.expect(e.title).to.include(\"title is required\");",
+                  "    pm.expect(e.userId).to.include(\"userId is required\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - create task with whitespace-only title",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"   \",\n  \"userId\": {{userIdFallback}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"userIdFallback\", pm.collectionVariables.get(\"userId\") || \"1\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Whitespace-only title rejected\", function () {",
+                  "    const e = pm.response.json().errors;",
+                  "    pm.expect(e.title).to.include(\"title is required\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - create task with blank title and non-existent userId (validation runs before 404)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"\",\n  \"userId\": 999999\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Edge case: @Valid validation runs before service checks user existence, so it returns 400 rather than 404."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400 (validation precedes user lookup)\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Title validation error returned\", function () {",
+                  "    pm.expect(pm.response.json().errors.title).to.include(\"title is required\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - create task with null title, description, and userId",
           "request": {
             "method": "POST",
             "header": [
@@ -819,14 +1880,19 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });",
-                  "pm.test(\"Title and owner are reported\", function () { const e = pm.response.json().errors; pm.expect(e).to.have.property(\"title\"); pm.expect(e).to.have.property(\"userId\"); });"
+                  "pm.test(\"Title and userId reported; optional description not reported\", function () {",
+                  "    const e = pm.response.json().errors;",
+                  "    pm.expect(e).to.have.property(\"title\");",
+                  "    pm.expect(e).to.have.property(\"userId\");",
+                  "    pm.expect(e).to.not.have.property(\"description\");",
+                  "});"
                 ]
               }
             }
           ]
         },
         {
-          "name": "400 - create task with invalid status",
+          "name": "400 - create task exceeding max lengths (title > 100, description > 500)",
           "request": {
             "method": "POST",
             "header": [
@@ -847,7 +1913,502 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"title\": \"Invalid status task\",\n  \"status\": \"FINISHED\",\n  \"userId\": {{userId}}\n}",
+              "raw": "{\n  \"title\": \"{{longTaskTitle}}\",\n  \"description\": \"{{longTaskDescription}}\",\n  \"userId\": {{userIdFallback}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"userIdFallback\", pm.collectionVariables.get(\"userId\") || \"1\");",
+                  "pm.collectionVariables.set(\"longTaskTitle\", \"T\".repeat(101));",
+                  "pm.collectionVariables.set(\"longTaskDescription\", \"D\".repeat(501));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Max length errors returned for title and description\", function () {",
+                  "    const e = pm.response.json().errors;",
+                  "    pm.expect(e.title).to.include(\"title must be at most 100 characters\");",
+                  "    pm.expect(e.description).to.include(\"description must be at most 500 characters\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - create task with invalid status enum",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Invalid status task\",\n  \"status\": \"FINISHED\",\n  \"userId\": {{userIdFallback}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"userIdFallback\", pm.collectionVariables.get(\"userId\") || \"1\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Message lists valid statuses\", function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.status).to.eql(400);",
+                  "    pm.expect(body.message).to.include(\"Valid statuses\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - create task with lowercase status (case-sensitive)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Lowercase status task\",\n  \"status\": \"todo\",\n  \"userId\": {{userIdFallback}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"userIdFallback\", pm.collectionVariables.get(\"userId\") || \"1\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Message lists valid statuses\", function () {",
+                  "    pm.expect(pm.response.json().message).to.include(\"Valid statuses\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - update task without status (status required on PUT)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskIdFallback}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{taskIdFallback}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Missing status on update\",\n  \"description\": \"Test\",\n  \"userId\": {{userIdFallback}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Edge case: status is optional on POST, but @NotNull required on PUT."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"taskIdFallback\", pm.collectionVariables.get(\"taskId\") || \"1\");",
+                  "pm.collectionVariables.set(\"userIdFallback\", pm.collectionVariables.get(\"userId\") || \"1\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Status field error reported\", function () {",
+                  "    const e = pm.response.json().errors;",
+                  "    pm.expect(e.status).to.include(\"status is required\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - update task with invalid fields",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskIdFallback}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{taskIdFallback}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"\",\n  \"description\": \"{{longTaskDescription}}\",\n  \"status\": null,\n  \"userId\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"taskIdFallback\", pm.collectionVariables.get(\"taskId\") || \"1\");",
+                  "pm.collectionVariables.set(\"longTaskDescription\", \"D\".repeat(501));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"All invalid PUT task fields reported\", function () {",
+                  "    const e = pm.response.json().errors;",
+                  "    pm.expect(e).to.have.property(\"title\");",
+                  "    pm.expect(e).to.have.property(\"description\");",
+                  "    pm.expect(e).to.have.property(\"status\");",
+                  "    pm.expect(e).to.have.property(\"userId\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - search tasks with invalid status query param",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks?status=FINISHED",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "FINISHED"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400 (bad status)\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Type mismatch message mentions status parameter\", function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.status).to.eql(400);",
+                  "    pm.expect(body.message).to.include(\"Invalid value 'FINISHED' for parameter 'status'\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - search tasks with lowercase status query param",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks?status=todo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "todo"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400 (case-sensitive query enum)\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Type mismatch message mentions todo\", function () {",
+                  "    pm.expect(pm.response.json().message).to.include(\"Invalid value 'todo' for parameter 'status'\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - search tasks with non-numeric userId query param",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks?userId=abc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ],
+              "query": [
+                {
+                  "key": "userId",
+                  "value": "abc"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400 (type mismatch)\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Message mentions invalid userId parameter\", function () {",
+                  "    pm.expect(pm.response.json().message).to.include(\"Invalid value 'abc' for parameter 'userId'\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - get user with non-numeric id path param",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/abc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "abc"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400 (type mismatch)\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Message mentions invalid id parameter\", function () {",
+                  "    pm.expect(pm.response.json().message).to.include(\"Invalid value 'abc' for parameter 'id'\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - delete user with non-numeric id path param",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/abc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "abc"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400 (type mismatch)\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Message mentions invalid id parameter\", function () {",
+                  "    pm.expect(pm.response.json().message).to.include(\"Invalid value 'abc' for parameter 'id'\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - get task with non-numeric id path param",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/abc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "abc"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400 (type mismatch)\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Message mentions invalid id parameter\", function () {",
+                  "    pm.expect(pm.response.json().message).to.include(\"Invalid value 'abc' for parameter 'id'\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - malformed JSON body",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Broken JSON\",",
               "options": {
                 "raw": {
                   "language": "json"
@@ -861,14 +2422,366 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });"
+                  "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Unreadable JSON message returned\", function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.status).to.eql(400);",
+                  "    pm.expect(body.message).to.include(\"not valid JSON\");",
+                  "});"
                 ]
               }
             }
           ]
         },
         {
-          "name": "404 - update missing user",
+          "name": "400 - empty request body",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Missing body message returned\", function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.status).to.eql(400);",
+                  "    pm.expect(body.message).to.include(\"missing\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "405 - unsupported HTTP method (PATCH /api/users/{id})",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/{{userIdFallback}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "{{userIdFallback}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Patch attempt\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"userIdFallback\", pm.collectionVariables.get(\"userId\") || \"1\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 405 (method not allowed)\", function () { pm.response.to.have.status(405); });",
+                  "pm.test(\"Error payload includes status 405\", function () {",
+                  "    pm.expect(pm.response.json().status).to.eql(405);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "405 - unsupported HTTP method (PATCH /api/tasks/{id})",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskIdFallback}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{taskIdFallback}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Patch attempt\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"taskIdFallback\", pm.collectionVariables.get(\"taskId\") || \"1\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 405 (method not allowed)\", function () { pm.response.to.have.status(405); });",
+                  "pm.test(\"Error payload includes status 405\", function () {",
+                  "    pm.expect(pm.response.json().status).to.eql(405);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "415 - unsupported Content-Type (text/plain)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/plain"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"Mayur\", \"email\": \"plain@example.com\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 415 (unsupported media type)\", function () { pm.response.to.have.status(415); });",
+                  "pm.test(\"Error payload includes status 415\", function () {",
+                  "    pm.expect(pm.response.json().status).to.eql(415);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "404 - user not found",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/999999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "999999"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", function () { pm.response.to.have.status(404); });",
+                  "pm.test(\"Message mentions User 999999 not found\", function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.status).to.eql(404);",
+                  "    pm.expect(body.message).to.eql(\"User 999999 not found\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "404 - get user with zero/negative id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/-1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "-1"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", function () { pm.response.to.have.status(404); });",
+                  "pm.test(\"Message mentions User -1 not found\", function () {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"User -1 not found\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "404 - task not found",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/999999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "999999"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", function () { pm.response.to.have.status(404); });",
+                  "pm.test(\"Message mentions Task 999999 not found\", function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.status).to.eql(404);",
+                  "    pm.expect(body.message).to.eql(\"Task 999999 not found\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "404 - create task for a user that does not exist",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Orphan task\",\n  \"userId\": 999999\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", function () { pm.response.to.have.status(404); });",
+                  "pm.test(\"Message mentions User 999999 not found\", function () {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"User 999999 not found\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "404 - update missing user (even with existing email -> 404 precedes 409)",
           "request": {
             "method": "PUT",
             "header": [
@@ -890,7 +2803,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Missing\",\n  \"email\": \"missing@example.com\"\n}",
+              "raw": "{\n  \"name\": \"Missing\",\n  \"email\": \"{{userEmailFallback}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -900,18 +2813,30 @@
           },
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"userEmailFallback\", pm.collectionVariables.get(\"userEmail\") || \"missing@example.com\");"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 404\", function () { pm.response.to.have.status(404); });"
+                  "pm.test(\"Status is 404\", function () { pm.response.to.have.status(404); });",
+                  "pm.test(\"Message mentions User 999999 not found\", function () {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"User 999999 not found\");",
+                  "});"
                 ]
               }
             }
           ]
         },
         {
-          "name": "404 - update missing task",
+          "name": "404 - update missing task (task 404 checked before user lookup)",
           "request": {
             "method": "PUT",
             "header": [
@@ -933,7 +2858,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"title\": \"Missing task\",\n  \"status\": \"TODO\",\n  \"userId\": {{userId}}\n}",
+              "raw": "{\n  \"title\": \"Missing task\",\n  \"status\": \"TODO\",\n  \"userId\": 999999\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -947,7 +2872,56 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 404\", function () { pm.response.to.have.status(404); });"
+                  "pm.test(\"Status is 404\", function () { pm.response.to.have.status(404); });",
+                  "pm.test(\"Message mentions Task 999999 not found\", function () {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"Task 999999 not found\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "404 - update existing task with non-existent userId",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{taskId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Valid task missing owner\",\n  \"status\": \"TODO\",\n  \"userId\": 999999\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", function () { pm.response.to.have.status(404); });",
+                  "pm.test(\"Message mentions User 999999 not found\", function () {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"User 999999 not found\");",
+                  "});"
                 ]
               }
             }
@@ -976,7 +2950,10 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 404\", function () { pm.response.to.have.status(404); });"
+                  "pm.test(\"Status is 404\", function () { pm.response.to.have.status(404); });",
+                  "pm.test(\"Message mentions User 999998 not found\", function () {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"User 999998 not found\");",
+                  "});"
                 ]
               }
             }
@@ -1005,14 +2982,48 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 404\", function () { pm.response.to.have.status(404); });"
+                  "pm.test(\"Status is 404\", function () { pm.response.to.have.status(404); });",
+                  "pm.test(\"Message mentions Task 999998 not found\", function () {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"Task 999998 not found\");",
+                  "});"
                 ]
               }
             }
           ]
         },
         {
-          "name": "409 - duplicate email",
+          "name": "404 - unknown API route",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/nonexistent",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "nonexistent"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", function () { pm.response.to.have.status(404); });",
+                  "pm.test(\"Error payload includes status 404\", function () {",
+                  "    pm.expect(pm.response.json().status).to.eql(404);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "409 - duplicate email (exact match)",
           "request": {
             "method": "POST",
             "header": [
@@ -1033,7 +3044,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Copy\",\n  \"email\": \"{{userEmail}}\"\n}",
+              "raw": "{\n  \"name\": \"Copy Exact\",\n  \"email\": \"{{dupExactEmail}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1043,12 +3054,143 @@
           },
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const stored = pm.collectionVariables.get(\"userEmailAltCase\") || pm.collectionVariables.get(\"userEmail\");",
+                  "pm.collectionVariables.set(\"dupExactEmail\", stored);"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 409\", function () { pm.response.to.have.status(409); });",
-                  "pm.test(\"Message mentions: already used\", function () { pm.expect(pm.response.json().message).to.include(\"already used\"); });"
+                  "pm.test(\"Message mentions already used\", function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.status).to.eql(409);",
+                  "    pm.expect(body.message).to.include(\"already used\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "409 - duplicate email (case-insensitive)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Copy Case\",\n  \"email\": \"{{dupOppositeCaseEmail}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const stored = pm.collectionVariables.get(\"userEmailAltCase\") || pm.collectionVariables.get(\"userEmail\");",
+                  "const opposite = stored === stored.toUpperCase() ? stored.toLowerCase() : stored.toUpperCase();",
+                  "pm.collectionVariables.set(\"dupOppositeCaseEmail\", opposite);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 409\", function () { pm.response.to.have.status(409); });",
+                  "pm.test(\"Case-insensitive duplicate email rejected\", function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.status).to.eql(409);",
+                  "    pm.expect(body.message).to.include(\"already used\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "409 - update user to another user's email (case-insensitive)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/{{userId2}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "{{userId2}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Steal Email\",\n  \"email\": \"{{dupOppositeCaseEmail}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const stored = pm.collectionVariables.get(\"userEmailAltCase\") || pm.collectionVariables.get(\"userEmail\");",
+                  "const opposite = stored === stored.toUpperCase() ? stored.toLowerCase() : stored.toUpperCase();",
+                  "pm.collectionVariables.set(\"dupOppositeCaseEmail\", opposite);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 409\", function () { pm.response.to.have.status(409); });",
+                  "pm.test(\"Cannot take another user's email\", function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.status).to.eql(409);",
+                  "    pm.expect(body.message).to.include(\"already used\");",
+                  "});"
                 ]
               }
             }
@@ -1078,50 +3220,11 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 409\", function () { pm.response.to.have.status(409); });",
-                  "pm.test(\"Message mentions: still has tasks\", function () { pm.expect(pm.response.json().message).to.include(\"still has tasks\"); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "400 - values exceed maximum field lengths",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/users",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "users"
-              ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"name\": \"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\n  \"email\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@invalid\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });",
-                  "pm.test(\"A validation error object is returned\", function () { pm.expect(pm.response.json().errors).to.be.an(\"object\"); });"
+                  "pm.test(\"Message mentions still has tasks\", function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.status).to.eql(409);",
+                  "    pm.expect(body.message).to.include(\"still has tasks\");",
+                  "});"
                 ]
               }
             }
@@ -1130,10 +3233,10 @@
       ]
     },
     {
-      "name": "4. Cleanup",
+      "name": "4. Cleanup & Verification",
       "item": [
         {
-          "name": "Delete task",
+          "name": "Delete task 1",
           "request": {
             "method": "DELETE",
             "header": [],
@@ -1155,14 +3258,73 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 204 (no content)\", function () { pm.response.to.have.status(204); });"
+                  "pm.test(\"Status is 204 (no content)\", function () { pm.response.to.have.status(204); });",
+                  "pm.test(\"Response body is empty\", function () { pm.expect(pm.response.text() || \"\").to.eql(\"\"); });"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Delete second task",
+          "name": "Verify deleted task 1 returns 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{taskId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete task 1 again returns 404",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{taskId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete task 2",
           "request": {
             "method": "DELETE",
             "header": [],
@@ -1191,7 +3353,65 @@
           ]
         },
         {
-          "name": "Delete user (now allowed)",
+          "name": "Delete task 3",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskId3}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{taskId3}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 204 (no content)\", function () { pm.response.to.have.status(204); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete task 4",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskId4}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{taskId4}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 204 (no content)\", function () { pm.response.to.have.status(204); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete user 1 (now allowed after tasks deleted)",
           "request": {
             "method": "DELETE",
             "header": [],
@@ -1213,7 +3433,95 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
+                  "pm.test(\"Status is 204 (no content)\", function () { pm.response.to.have.status(204); });",
+                  "pm.test(\"Response body is empty\", function () { pm.expect(pm.response.text() || \"\").to.eql(\"\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete user 2 (now allowed after tasks deleted)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/{{userId2}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "{{userId2}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
                   "pm.test(\"Status is 204 (no content)\", function () { pm.response.to.have.status(204); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify deleted user 1 returns 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/{{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "{{userId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify deleted user 2 returns 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/{{userId2}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "{{userId2}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", function () { pm.response.to.have.status(404); });"
                 ]
               }
             }
@@ -1232,7 +3540,11 @@
       "value": ""
     },
     {
-      "key": "taskId",
+      "key": "userId2",
+      "value": ""
+    },
+    {
+      "key": "boundaryUserId",
       "value": ""
     },
     {
@@ -1240,7 +3552,83 @@
       "value": ""
     },
     {
+      "key": "userEmail2",
+      "value": ""
+    },
+    {
+      "key": "userEmailAltCase",
+      "value": ""
+    },
+    {
+      "key": "boundaryUserEmailUpdated",
+      "value": ""
+    },
+    {
+      "key": "maxUserName",
+      "value": ""
+    },
+    {
+      "key": "maxUserEmail",
+      "value": ""
+    },
+    {
+      "key": "longName",
+      "value": ""
+    },
+    {
+      "key": "longEmail",
+      "value": ""
+    },
+    {
+      "key": "taskId",
+      "value": ""
+    },
+    {
       "key": "taskId2",
+      "value": ""
+    },
+    {
+      "key": "taskId3",
+      "value": ""
+    },
+    {
+      "key": "taskId4",
+      "value": ""
+    },
+    {
+      "key": "maxTitle",
+      "value": ""
+    },
+    {
+      "key": "maxDescription",
+      "value": ""
+    },
+    {
+      "key": "longTaskTitle",
+      "value": ""
+    },
+    {
+      "key": "longTaskDescription",
+      "value": ""
+    },
+    {
+      "key": "userIdFallback",
+      "value": "1"
+    },
+    {
+      "key": "taskIdFallback",
+      "value": "1"
+    },
+    {
+      "key": "userEmailFallback",
+      "value": ""
+    },
+    {
+      "key": "dupExactEmail",
+      "value": ""
+    },
+    {
+      "key": "dupOppositeCaseEmail",
       "value": ""
     }
   ]
