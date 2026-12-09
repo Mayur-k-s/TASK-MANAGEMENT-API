@@ -15,7 +15,7 @@
     <artifactId>task-management-api</artifactId>
     <version>0.0.1-SNAPSHOT</version>
     <name>task-management-api</name>
-    <description>Mini Project 1: Task Management REST API (file-based storage)</description>
+    <description>Mini Project 1: Task Management REST API (MySQL + Spring Data JPA)</description>
 
     <properties>
         <java.version>27</java.version>
@@ -39,6 +39,16 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-jpa</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.mysql</groupId>
+            <artifactId>mysql-connector-j</artifactId>
+            <scope>runtime</scope>
         </dependency>
     </dependencies>
 

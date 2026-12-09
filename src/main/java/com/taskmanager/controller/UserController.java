@@ -1,6 +1,7 @@
 package com.taskmanager.controller;
 
 import com.taskmanager.dto.request.CreateUserRequest;
+import com.taskmanager.dto.request.PatchUserRequest;
 import com.taskmanager.dto.request.UpdateUserRequest;
 import com.taskmanager.dto.response.CreateUserResponse;
 import com.taskmanager.dto.response.UserResponse;
@@ -50,6 +51,13 @@ public class UserController {
     public UserResponse update(@PathVariable Long id,
                                @Valid @RequestBody UpdateUserRequest request) {
         return service.update(id, request);
+    }
+
+    // PATCH /api/users/5 -> update only the fields sent in the JSON body
+    @PatchMapping("/{id}")
+    public UserResponse patch(@PathVariable Long id,
+                              @Valid @RequestBody PatchUserRequest request) {
+        return service.patch(id, request);
     }
 
     // DELETE /api/users/5 -> remove the user, nothing to send back

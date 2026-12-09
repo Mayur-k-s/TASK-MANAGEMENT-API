@@ -1,82 +1,91 @@
 package com.taskmanager.repository;
 
-import com.taskmanager.exception.checked.TaskExportException;
 import com.taskmanager.model.Task;
-import java.io.File;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import com.taskmanager.model.TaskPriority;
+import com.taskmanager.model.TaskStatus;
+import jakarta.persistence.criteria.Expression;
+import jakarta.persistence.criteria.Predicate;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import org.springframework.stereotype.Repository;
-import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.json.JsonMapper;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
-@Repository
-public class TaskRepository {
+public interface TaskRepository extends JpaRepository<Task, Long>, JpaSpecificationExecutor<Task> {
 
-    private static final File FILE = new File("data/tasks.json");
-    private static final JsonMapper MAPPER = JsonMapper.builder().build();
+    boolean existsByUserId(Long userId);
 
-    private final List<Task> tasks = new ArrayList<>();
-    private long nextId = 1;
+    @Override
+    @EntityGraph(attributePaths = "user")
+    List<Task> findAll();
 
-    public TaskRepository() {
-        if (FILE.exists() && FILE.length() > 0) {
-            tasks.addAll(MAPPER.readValue(FILE, new TypeReference<List<Task>>() {}));
-            for (Task t : tasks) {
-                nextId = Math.max(nextId, t.id() + 1);
+    @Override
+    @EntityGraph(attributePaths = "user")
+    List<Task> findAll(Specification<Task> spec);
+
+    @Override
+    @EntityGraph(attributePaths = "user")
+    Optional<Task> findById(Long id);
+
+    /** Builds a database-side filter and sort specification matching the /api/tasks query parameters. */
+    static Specification<Task> withFilters(
+            TaskStatus status,
+            Long userId,
+            TaskPriority priority,
+            Boolean overdue,
+            LocalDate today,
+            String sort) {
+        return (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            if (status != null) {
+                predicates.add(cb.equal(root.get("status"), status));
             }
-        }
-    }
-
-    public synchronized List<Task> findAll() {
-        return new ArrayList<>(tasks);
-    }
-
-    public synchronized Optional<Task> findById(Long id) {
-        return tasks.stream().filter(t -> t.id().equals(id)).findFirst();
-    }
-
-    /** Creates the task if id is null, otherwise replaces the existing one. */
-    public synchronized Task save(Task task) {
-        Task saved = task.id() == null
-                ? new Task(nextId++, task.title(), task.description(), task.status(), task.userId())
-                : task;
-        boolean replaced = false;
-        for (int i = 0; i < tasks.size(); i++) {
-            if (tasks.get(i).id().equals(saved.id())) {
-                tasks.set(i, saved);
-                replaced = true;
+            if (userId != null) {
+                predicates.add(cb.equal(root.get("user").get("id"), userId));
             }
-        }
-        if (!replaced) {
-            tasks.add(saved);
-        }
-        writeFile();
-        return saved;
-    }
+            if (priority != null) {
+                predicates.add(cb.equal(root.get("priority"), priority));
+            }
+            if (overdue != null) {
+                if (overdue) {
+                    predicates.add(cb.isNotNull(root.get("dueDate")));
+                    predicates.add(cb.lessThan(root.get("dueDate"), today));
+                    predicates.add(cb.notEqual(root.get("status"), TaskStatus.DONE));
+                } else {
+                    predicates.add(cb.or(
+                            cb.isNull(root.get("dueDate")),
+                            cb.greaterThanOrEqualTo(root.get("dueDate"), today),
+                            cb.equal(root.get("status"), TaskStatus.DONE)));
+                }
+            }
 
-    public synchronized void deleteById(Long id) {
-        tasks.removeIf(t -> t.id().equals(id));
-        writeFile();
-    }
+            if (query != null
+                    && query.getResultType() != Long.class
+                    && query.getResultType() != long.class) {
+                if ("priority".equals(sort)) {
+                    Expression<Integer> priorityRank = cb.<Integer>selectCase()
+                            .when(cb.equal(root.get("priority"), TaskPriority.HIGH), 1)
+                            .when(cb.equal(root.get("priority"), TaskPriority.MEDIUM), 2)
+                            .when(cb.equal(root.get("priority"), TaskPriority.LOW), 3)
+                            .otherwise(4);
+                    query.orderBy(cb.asc(priorityRank), cb.asc(root.get("id")));
+                } else if ("dueDate".equals(sort)) {
+                    Expression<Integer> nullsLast = cb.<Integer>selectCase()
+                            .when(cb.isNull(root.get("dueDate")), 1)
+                            .otherwise(0);
+                    query.orderBy(
+                            cb.asc(nullsLast),
+                            cb.asc(root.get("dueDate")),
+                            cb.asc(root.get("id")));
+                } else {
+                    query.orderBy(cb.asc(root.get("id")));
+                }
+            }
 
-    private void writeFile() {
-        FILE.getParentFile().mkdirs();
-        MAPPER.writeValue(FILE, tasks);
-    }
-
-    /** Checked operation: callers must explicitly handle export failures. */
-    public synchronized void exportJsonTo(Path destination) throws TaskExportException {
-        try {
-            Files.createDirectories(destination.toAbsolutePath().getParent());
-            Files.writeString(destination, MAPPER.writeValueAsString(new ArrayList<>(tasks)),
-                    StandardCharsets.UTF_8);
-        } catch (IOException ex) {
-            throw new TaskExportException("Could not export tasks to " + destination, ex);
-        }
+            return cb.and(predicates.toArray(Predicate[]::new));
+        };
     }
 }

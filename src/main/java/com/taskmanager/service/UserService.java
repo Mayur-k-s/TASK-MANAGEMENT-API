@@ -1,68 +1,110 @@
 package com.taskmanager.service;
 
 import com.taskmanager.dto.request.CreateUserRequest;
+import com.taskmanager.dto.request.PatchUserRequest;
 import com.taskmanager.dto.request.UpdateUserRequest;
 import com.taskmanager.dto.response.CreateUserResponse;
 import com.taskmanager.dto.response.UserResponse;
+import com.taskmanager.exception.unchecked.BadRequestException;
 import com.taskmanager.exception.unchecked.EmailConflictException;
 import com.taskmanager.exception.unchecked.ResourceNotFoundException;
 import com.taskmanager.exception.unchecked.UserTaskConflictException;
+import com.taskmanager.mapper.UserMapper;
 import com.taskmanager.model.User;
 import com.taskmanager.repository.TaskRepository;
 import com.taskmanager.repository.UserRepository;
+import java.util.ArrayList;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class UserService {
 
+    private static final Logger log = LoggerFactory.getLogger(UserService.class);
+
     private final UserRepository users;
     private final TaskRepository tasks;
+    private final UserMapper mapper;
 
-    public UserService(UserRepository users, TaskRepository tasks) {
+    public UserService(UserRepository users, TaskRepository tasks, UserMapper mapper) {
         this.users = users;
         this.tasks = tasks;
+        this.mapper = mapper;
     }
 
+    @Transactional(readOnly = true)
     public List<UserResponse> getAll() {
-        return users.findAll().stream().map(UserResponse::from).toList();
+        return mapper.toResponseList(users.findAll());
     }
 
+    @Transactional(readOnly = true)
     public UserResponse getById(Long id) {
-        return UserResponse.from(find(id));
+        return mapper.toResponse(find(id));
     }
 
+    @Transactional
     public CreateUserResponse create(CreateUserRequest request) {
         checkEmailNotTaken(request.email(), null);
-        User saved = users.save(new User(null, request.name().trim(), request.email()));
-        return CreateUserResponse.from(saved);
+        User saved = users.save(mapper.toEntity(request));
+        return mapper.toCreateResponse(saved);
     }
 
+    @Transactional
     public UserResponse update(Long id, UpdateUserRequest request) {
-        find(id);
+        User existing = find(id);
         checkEmailNotTaken(request.email(), id);
-        User saved = users.save(new User(id, request.name().trim(), request.email()));
-        return UserResponse.from(saved);
+        User saved = users.save(mapper.applyUpdate(existing, request));
+        return mapper.toResponse(saved);
     }
 
+    /** Applies non-null fields from the PATCH request; rejects completely empty bodies. */
+    @Transactional
+    public UserResponse patch(Long id, PatchUserRequest request) {
+        List<String> changedFields = collectChangedFields(request);
+        if (changedFields.isEmpty()) {
+            throw new BadRequestException("At least one field must be provided");
+        }
+        User existing = find(id);
+        if (request.email() != null) {
+            checkEmailNotTaken(request.email(), id);
+        }
+        User saved = users.save(mapper.applyPatch(existing, request));
+        log.info("Patched user id={} fields={}", id, changedFields);
+        return mapper.toResponse(saved);
+    }
+
+    @Transactional
     public void delete(Long id) {
-        find(id);
-        boolean hasTasks = tasks.findAll().stream().anyMatch(t -> t.userId().equals(id));
-        if (hasTasks) {
+        User existing = find(id);
+        if (tasks.existsByUserId(id)) {
             throw new UserTaskConflictException(id);
         }
-        users.deleteById(id);
+        users.delete(existing);
     }
 
     private User find(Long id) {
         return users.findById(id).orElseThrow(() -> new ResourceNotFoundException("User", id));
     }
 
-    private void checkEmailNotTaken(String email, Long ownId) {
-        for (User u : users.findAll()) {
-            if (u.email().equalsIgnoreCase(email) && !u.id().equals(ownId)) {
-                throw new EmailConflictException(email);
-            }
+    private List<String> collectChangedFields(PatchUserRequest request) {
+        List<String> fields = new ArrayList<>();
+        if (request.name() != null) {
+            fields.add("name");
         }
+        if (request.email() != null) {
+            fields.add("email");
+        }
+        return fields;
+    }
+
+    private void checkEmailNotTaken(String email, Long ownId) {
+        users.findByEmailIgnoreCase(email)
+                .filter(existing -> !existing.getId().equals(ownId))
+                .ifPresent(existing -> {
+                    throw new EmailConflictException(email);
+                });
     }
 }

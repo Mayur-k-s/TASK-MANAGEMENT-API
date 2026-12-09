@@ -1,22 +1,25 @@
 # Task Management API
 
-A Spring Boot REST API for managing users and the tasks assigned to them. Records are persisted in local JSON files (`data/users.json` and `data/tasks.json`), so the application does not require an external database.
+A Spring Boot REST API for managing users and the tasks assigned to them, persisted in a **MySQL** database using **Spring Data JPA** and **Hibernate**.
 
-For a deep dive into execution traces, dependency injection, architectural trade-offs, and a Spring Boot annotation glossary, see [MASTER_GUIDE.md](MASTER_GUIDE.md).
+For a deep dive into execution traces, dependency injection, and Spring Boot concepts, see [MASTER_GUIDE.md](MASTER_GUIDE.md).
 
 ## Features
 
-- User CRUD operations (`POST`, `GET`, `PUT`, `DELETE`)
-- Task CRUD operations (`POST`, `GET`, `PUT`, `DELETE`)
-- One-to-many relationship between users and tasks (`userId`)
-- Task filtering by `status`, `userId`, or both
+- User CRUD and partial update operations (`POST`, `GET`, `PUT`, `PATCH`, `DELETE`)
+- Task CRUD and partial update operations (`POST`, `GET`, `PUT`, `PATCH`, `DELETE`)
+- Many-to-one lazy relationship between tasks and users (`user_id` foreign key to `users.id`)
+- Task due dates (`yyyy-MM-dd`) with computed `overdue` status via an injectable `Clock`
+- Task priorities (`LOW`, `MEDIUM`, `HIGH`) stored as strings with sensible defaults (`MEDIUM`)
+- Database-side filtering (`status`, `userId`, `priority`, `overdue`) and sorting (`priority`, `dueDate`) with N+1 prevention via `@EntityGraph`
 - Request validation with field-level error messages (`@Valid`)
-- Case-insensitive duplicate-email protection and user-task delete conflict protection
+- Service-level case-insensitive duplicate-email protection, user-task delete conflict protection, and database unique/foreign-key constraint handling (`409 Conflict`)
 - Automatic whitespace trimming on user names
-- Local JSON file persistence (`data/users.json`, `data/tasks.json`)
+- MySQL persistence via Spring Data JPA + HikariCP connection pooling
+- Programmatic JSON task export via `TaskExportService` with checked `TaskExportException`
 - Centralized JSON error responses (`400`, `404`, `405`, `409`, `415`, `500`)
 - Interactive **Swagger UI** and OpenAPI 3.1 docs (`springdoc-openapi-starter-webmvc-ui`)
-- Comprehensive **Postman collection** (79 requests covering main flows, edge cases, errors, and cleanup)
+- Comprehensive **Postman collection** (`140` requests covering main flows, edge cases, `PATCH`, `dueDate`, `priority`, errors, and cleanup)
 
 ## Technology
 
@@ -25,20 +28,81 @@ For a deep dive into execution traces, dependency injection, architectural trade
 | Language | Java 27 |
 | Framework | Spring Boot 4.1.2 |
 | Web / API | Spring MVC + Embedded Tomcat |
+| Persistence | Spring Data JPA + Hibernate + HikariCP |
+| Database | MySQL 8.x+ (`mysql-connector-j`) |
 | Validation | Jakarta Bean Validation (Hibernate Validator) |
 | JSON | Jackson 3 (`tools.jackson`) |
 | API Docs | SpringDoc OpenAPI / Swagger UI (`3.2.1`) |
 | Build | Maven / Maven Wrapper (`mvnw`) |
-| Test Tooling | Spring Boot Test (`pom.xml`), Postman Collection (`79` requests) |
+| Test Tooling | Spring Boot Test (`pom.xml`), Postman Collection (`140` requests) |
 
 ## Getting Started
 
 ### Prerequisites
 
 - JDK 27
-- No external database or application server is required
+- MySQL 8.x (or newer, e.g. MySQL 9.x)
 
-### Run the application
+### 1. Install and start MySQL (macOS)
+
+Install and start MySQL using Homebrew:
+
+```bash
+brew install mysql
+brew services start mysql
+```
+
+Verify MySQL is running:
+
+```bash
+mysql --version
+```
+
+### 2. Create the database and dedicated user
+
+Connect to MySQL as an admin user (for example `mysql -u root -p` or `mysql -u root` on a fresh local Homebrew install) and create a dedicated database and non-root user for the application:
+
+```sql
+CREATE DATABASE IF NOT EXISTS taskdb
+  CHARACTER SET utf8mb4
+  COLLATE utf8mb4_unicode_ci;
+
+CREATE USER IF NOT EXISTS 'taskuser'@'localhost' IDENTIFIED BY 'your_strong_password';
+GRANT ALL PRIVILEGES ON taskdb.* TO 'taskuser'@'localhost';
+FLUSH PRIVILEGES;
+```
+
+Always use a dedicated application user like `taskuser` rather than `root`.
+
+> Note: Existing `data/*.json` files from earlier versions are not imported; the MySQL database starts empty (`data/` remains ignored in `.gitignore`).
+
+### 3. Configure environment variables
+
+Copy `.env.example` to `.env` (`.env` is git-ignored and must never be committed) and set your actual password:
+
+```bash
+cp .env.example .env
+```
+
+`.env.example`:
+
+```dotenv
+DB_NAME=taskdb
+DB_USERNAME=taskuser
+DB_PASSWORD=change_me
+```
+
+Load the environment variables into your shell before starting the app:
+
+```bash
+set -a
+source .env
+set +a
+```
+
+`DB_PASSWORD` intentionally has no default in `application.properties`, so the application fails loudly if it is omitted. Never hard-code database passwords in `application.properties` or Java source files.
+
+### 4. Run the application
 
 macOS/Linux:
 
@@ -58,13 +122,13 @@ Without the Maven Wrapper:
 mvn spring-boot:run
 ```
 
-The API starts at `http://localhost:8080`. The application name and server port can be configured in `src/main/resources/application.properties` or via environment variables (`SPRING_APPLICATION_NAME`, `SERVER_PORT`):
+The API starts at `http://localhost:8080`. The application name and port can be configured in `src/main/resources/application.properties` or via environment variables (`SPRING_APPLICATION_NAME`, `SERVER_PORT`):
 
 ```bash
 SERVER_PORT=9090 ./mvnw spring-boot:run
 ```
 
-### Build
+### Build & Compile Check
 
 ```bash
 ./mvnw clean package
@@ -74,10 +138,35 @@ java -jar target/task-management-api-0.0.1-SNAPSHOT.jar
 Compile check:
 
 ```bash
-./mvnw test-compile
+./mvnw -q compile
 ```
 
-*(Note: `spring-boot-starter-test` is declared in `pom.xml`, while automated API verification is currently provided via the Postman collection rather than JUnit classes in `src/test/`.)*
+*(Note: `spring-boot-starter-test` is declared in `pom.xml`, while end-to-end API verification is provided via the Postman collection rather than JUnit classes in `src/test/`.)*
+
+## Database Schema & Production Note
+
+Hibernate automatically creates and updates the `users` and `tasks` tables on startup because `src/main/resources/application.properties` sets:
+
+```properties
+spring.jpa.hibernate.ddl-auto=update
+```
+
+This is convenient for local development, **not** recommended for production because `ddl-auto=update` cannot safely track renames, drops, rollback history, or data backfills. In production, set `spring.jpa.hibernate.ddl-auto=validate` (or `none`) and manage schema changes explicitly with versioned SQL migrations such as **Flyway** or **Liquibase**.
+
+### Tables
+
+- **`users`**: `id` (`BIGINT AUTO_INCREMENT PK`), `name` (`VARCHAR(100) NOT NULL`), `email` (`VARCHAR(254) NOT NULL UNIQUE`)
+- **`tasks`**: `id` (`BIGINT AUTO_INCREMENT PK`), `title` (`VARCHAR(100) NOT NULL`), `description` (`VARCHAR(500) NULL`), `status` (`ENUM/VARCHAR NOT NULL`), `user_id` (`BIGINT NOT NULL FK -> users(id)`), `due_date` (`DATE NULL`), `priority` (`ENUM/VARCHAR NOT NULL`)
+
+## Troubleshooting
+
+| Symptom / Error | Likely Cause | Fix |
+|---|---|---|
+| `Communications link failure` / `Connection refused` | MySQL server is not running or not listening on `localhost:3306` | Run `brew services start mysql` (or verify `lsof -nP -iTCP:3306`) |
+| `Access denied for user 'taskuser'@'localhost'` | Wrong `DB_USERNAME`/`DB_PASSWORD` or missing grants | Verify the user/password in MySQL and `.env`, then re-run `GRANT ALL PRIVILEGES ON taskdb.* ...` and reload `.env` |
+| `Unknown database 'taskdb'` | The target database has not been created yet | Run `CREATE DATABASE taskdb;` or check `DB_NAME` in `.env` |
+| `Could not resolve placeholder 'DB_PASSWORD'` | `DB_PASSWORD` was not exported in the shell | Run `set -a; source .env; set +a` in the terminal where you launch Maven |
+| `Failed to determine a suitable driver class` | `mysql-connector-j` is missing or `spring.datasource.url` is blank | Verify `com.mysql:mysql-connector-j` is in `pom.xml` and `spring.datasource.url` starts with `jdbc:mysql://` |
 
 ## Swagger UI & OpenAPI Docs
 
@@ -89,27 +178,15 @@ Once the application is running, interactive API documentation is available auto
 
 Jakarta Bean Validation rules (`required`, `maxLength`, `format`, `pattern`) are reflected automatically in the Swagger UI request schemas.
 
-## Data Persistence
-
-- Users are stored in `data/users.json`
-- Tasks are stored in `data/tasks.json`
-- Both repositories load existing records into synchronized in-memory lists on startup
-- Records are assigned monotonically increasing numeric IDs automatically (`nextId = max(id) + 1`)
-- Every `save` or `deleteById` rewrites the corresponding JSON file
-
-Run the application from the project root so the relative `data/` paths resolve correctly.
-
 ## Project Structure
 
 ```text
 task-management-api/
 ├── pom.xml
+├── .env.example
 ├── README.md
 ├── MASTER_GUIDE.md
 ├── mvnw / mvnw.cmd
-├── data/
-│   ├── users.json
-│   └── tasks.json
 ├── postman/
 │   └── Task-Management-API.postman_collection.json
 └── src/main/
@@ -122,11 +199,11 @@ task-management-api/
     │   ├── exception/
     │   │   ├── GlobalExceptionHandler.java
     │   │   ├── checked/         # TaskExportException
-    │   │   └── unchecked/       # ApiException, ResourceNotFoundException, EmailConflictException, UserTaskConflictException
-    │   ├── mapper/              # UserMapper, TaskMapper helpers
-    │   ├── model/               # User, Task, TaskStatus
-    │   ├── repository/          # JSON-backed storage
-    │   └── service/             # Business rules and orchestration
+    │   │   └── unchecked/       # ApiException, BadRequestException, ResourceNotFoundException, EmailConflictException, UserTaskConflictException
+    │   ├── mapper/              # UserMapper, TaskMapper
+    │   ├── model/               # User (@Entity), Task (@Entity), TaskStatus, TaskPriority
+    │   ├── repository/          # Spring Data JPA UserRepository, TaskRepository
+    │   └── service/             # UserService, TaskService, TaskExportService
     └── resources/
         └── application.properties
 ```
@@ -143,9 +220,10 @@ Base URL: `http://localhost:8080`
 | `GET` | `/api/users` | `200 OK` | `List<UserResponse>` |
 | `GET` | `/api/users/{id}` | `200 OK` | `UserResponse` |
 | `PUT` | `/api/users/{id}` | `200 OK` | `UserResponse` |
+| `PATCH` | `/api/users/{id}` | `200 OK` | `UserResponse` (partial update; at least one field required) |
 | `DELETE` | `/api/users/{id}` | `204 No Content` | Empty body |
 
-Create or update a user:
+Create or replace a user (`POST` / `PUT`), or partially update (`PATCH` with `name` and/or `email`):
 
 ```json
 {
@@ -158,10 +236,11 @@ Create or update a user:
 
 | Method | Endpoint | Success | Response Body |
 |---|---|---|---|
-| `POST` | `/api/tasks` | `201 Created` | `CreateTaskResponse` (`id`, `title`, `description`, `status`, `userId`) |
+| `POST` | `/api/tasks` | `201 Created` | `CreateTaskResponse` (`id`, `title`, `description`, `status`, `userId`, `dueDate`, `priority`, `overdue`) |
 | `GET` | `/api/tasks` | `200 OK` | `List<TaskResponse>` |
 | `GET` | `/api/tasks/{id}` | `200 OK` | `TaskResponse` |
 | `PUT` | `/api/tasks/{id}` | `200 OK` | `TaskResponse` |
+| `PATCH` | `/api/tasks/{id}` | `200 OK` | `TaskResponse` (partial update; at least one field required) |
 | `DELETE` | `/api/tasks/{id}` | `204 No Content` | Empty body |
 
 Create a task:
@@ -171,12 +250,16 @@ Create a task:
   "title": "Write README",
   "description": "Document the API",
   "status": "TODO",
-  "userId": 1
+  "userId": 1,
+  "dueDate": "2026-12-20",
+  "priority": "HIGH"
 }
 ```
 
-- On `POST /api/tasks`, `description` and `status` are optional (`status` defaults to `TODO` when omitted or `null`).
-- On `PUT /api/tasks/{id}`, `status` is **required** (`@NotNull`), `description` is optional (can be cleared to `null`), and `userId` can reassign the task to another existing user.
+- On `POST /api/tasks`, `description`, `status`, `dueDate`, and `priority` are optional (`status` defaults to `TODO`; `priority` defaults to `MEDIUM`).
+- On `PUT /api/tasks/{id}`, `status` is **required** (`@NotNull`); `description` and `dueDate` are optional (can be cleared to `null`); omitted `priority` defaults to `MEDIUM`; and `userId` can reassign the task to another existing user.
+- On `PATCH /api/tasks/{id}`, only non-null fields are updated (`null` leaves the stored value unchanged); at least one field must be provided.
+- `overdue` is a computed boolean returned in responses (`dueDate != null`, `dueDate < today`, and `status != DONE`) and is never stored as a database column.
 
 ### Task Statuses
 
@@ -184,45 +267,63 @@ Create a task:
 - `IN_PROGRESS`
 - `DONE`
 
-*(Enum values are case-sensitive.)*
+### Task Priorities
 
-### Filtering Tasks
+- `LOW`
+- `MEDIUM` *(default when omitted)*
+- `HIGH`
+
+*(Enum values are case-sensitive in API JSON/query parameters.)*
+
+### Filtering & Sorting Tasks
 
 | Query | Example | Result |
 |---|---|---|
-| All tasks | `GET /api/tasks` | All stored tasks |
+| All tasks | `GET /api/tasks` | All stored tasks (ordered by `id` ascending) |
 | Status | `GET /api/tasks?status=DONE` | Tasks with `DONE` status |
 | User | `GET /api/tasks?userId=1` | Tasks belonging to user `1` |
-| Status and user | `GET /api/tasks?status=TODO&userId=1` | Tasks matching both filters |
+| Priority | `GET /api/tasks?priority=HIGH` | Tasks with `HIGH` priority |
+| Overdue | `GET /api/tasks?overdue=true` | Only overdue tasks (`false` for non-overdue) |
+| Sort by priority | `GET /api/tasks?sort=priority` | Sorted `HIGH` → `MEDIUM` → `LOW` via SQL `CASE` |
+| Sort by due date | `GET /api/tasks?sort=dueDate` | Soonest `dueDate` first; tasks without `dueDate` last |
+| Combined | `GET /api/tasks?status=TODO&userId=1&priority=HIGH&sort=dueDate` | Filters and sort combined in one SQL query |
 
-- Empty query params (`?status=&userId=`) are treated as unfiltered.
+- Empty query params (`?status=&userId=&priority=&sort=`) are treated as omitted.
 - Unknown `userId` values or valid combinations with no matches return `200 OK` with `[]`.
-- Invalid `status` values (e.g. `FINISHED`, `todo`) or non-numeric `userId` values return `400 Bad Request`.
+- Invalid `status`, `priority`, `overdue`, or non-numeric `userId` values return `400 Bad Request` (listing valid enum values where applicable).
+- Invalid `sort` values return `400 Bad Request` with `"sort must be priority or dueDate"`.
 
 ## Request Validation
 
-### User (`CreateUserRequest` / `UpdateUserRequest`)
+### User (`CreateUserRequest` / `UpdateUserRequest` / `PatchUserRequest`)
 
-| Field | Required | Rules |
-|---|---|---|
-| `name` | Yes (`@NotBlank`) | Max `100` characters (checked before trimming), must contain at least one Unicode letter (`\p{L}`); leading/trailing spaces are trimmed when stored |
-| `email` | Yes (`@NotBlank`) | Valid email format (`@Email`, no surrounding spaces), max `254` characters, unique case-insensitively |
+| Field | Required (`POST`/`PUT`) | Required (`PATCH`) | Rules |
+|---|---|---|---|
+| `name` | Yes (`@NotBlank`) | Optional | Max `100` characters (checked before trimming), must contain at least one Unicode letter (`\p{L}`); leading/trailing spaces are trimmed when stored |
+| `email` | Yes (`@NotBlank`) | Optional | Valid email format (`@Email`, non-blank, no surrounding spaces), max `254` characters, unique case-insensitively |
 
-### Task (`CreateTaskRequest` / `UpdateTaskRequest`)
+### Task (`CreateTaskRequest` / `UpdateTaskRequest` / `PatchTaskRequest`)
 
-| Field | Required | Rules |
-|---|---|---|
-| `title` | Yes (`@NotBlank`) | Max `100` characters |
-| `description` | No | Optional (`null` or empty allowed); max `500` characters when provided |
-| `status` | Optional on `POST`, **Yes** on `PUT` | Must be `TODO`, `IN_PROGRESS`, or `DONE` |
-| `userId` | Yes (`@NotNull`) | Must reference an existing user |
+| Field | Required (`POST`) | Required (`PUT`) | Required (`PATCH`) | Rules |
+|---|---|---|---|---|
+| `title` | Yes (`@NotBlank`) | Yes (`@NotBlank`) | Optional | Non-blank when provided (`PATCH` uses `@Pattern`), max `100` characters |
+| `description` | No | No | Optional | Optional (`null` or empty allowed); max `500` characters when provided |
+| `status` | Optional (defaults to `TODO`) | Yes (`@NotNull`) | Optional | Must be `TODO`, `IN_PROGRESS`, or `DONE` |
+| `userId` | Yes (`@NotNull`) | Yes (`@NotNull`) | Optional | Must reference an existing user |
+| `dueDate` | No | No | Optional | ISO format `yyyy-MM-dd`; must not be in the past on `POST`, or on `PUT`/`PATCH` when changed from the stored `dueDate` (today is allowed) |
+| `priority` | No (defaults to `MEDIUM`) | No (defaults to `MEDIUM`) | Optional | Must be `LOW`, `MEDIUM`, or `HIGH` |
+
+On `PATCH /api/users/{id}` and `PATCH /api/tasks/{id}`, sending an all-null or `{}` body returns `400 Bad Request` with `"At least one field must be provided"`.
 
 ## Business Rules
 
-- A task cannot be created or updated unless its `userId` identifies an existing user (`404 Not Found`)
-- Updating a user checks `404` for the user ID first, and allows keeping the user's own email (case-insensitively) without triggering a `409` conflict
-- Creating or updating a user with an email already used by another user (case-insensitive) returns `409 Conflict`
+- A task cannot be created, replaced, or reassigned unless its `userId` identifies an existing user (`404 Not Found`)
+- Updating or patching a user checks `404` for the user ID first, and allows keeping the user's own email (case-insensitively) without triggering a `409` conflict
+- Creating, updating, or patching a user with an email already used by another user (case-insensitive) returns `409 Conflict`
+- Concurrent duplicate-email race conditions caught by the database `UNIQUE` constraint return `409 Conflict` without leaking SQL details
 - A user cannot be deleted while any task references that user's ID (`409 Conflict`)
+- On `PUT` and `PATCH`, editing other fields of an already-overdue task is allowed as long as `dueDate` is omitted (`PATCH`) or kept equal to the stored `dueDate`
+- A task with status `DONE` never reports `overdue: true`
 - Bean validation (`400`) runs before service lookups (`404` / `409`)
 
 ## Error Responses
@@ -248,9 +349,10 @@ Other API errors (`404`, `409`, `400`, `405`, `415`):
 }
 ```
 
-- Malformed JSON, missing request bodies, and invalid enum values in JSON bodies return `400 Bad Request` listing valid statuses.
-- Invalid path/query parameter types (e.g. `/api/users/abc`, `?status=FINISHED`) return `400 Bad Request`.
-- Unsupported HTTP methods (e.g. `PATCH`) return `405 Method Not Allowed`, and unsupported `Content-Type` headers return `415 Unsupported Media Type`.
+- Malformed JSON, missing request bodies, invalid `dueDate` formats (expected `yyyy-MM-dd`), and invalid `status` / `priority` enum values in JSON bodies return `400 Bad Request` with descriptive messages.
+- Invalid path/query parameter types (e.g. `/api/users/abc`, `?status=FINISHED`, `?priority=URGENT`) or invalid `sort` values return `400 Bad Request`.
+- Unsupported HTTP methods (e.g. `PATCH /api/users` on the collection path) return `405 Method Not Allowed`, and unsupported `Content-Type` headers return `415 Unsupported Media Type`.
+- Database constraint violations (`DataIntegrityViolationException`) return `409 Conflict` with `"Request conflicts with existing data"`.
 - Unexpected server failures return `500 Internal Server Error`.
 
 ## Example Requests
@@ -268,22 +370,26 @@ Create a task:
 ```bash
 curl -X POST http://localhost:8080/api/tasks \
   -H 'Content-Type: application/json' \
-  -d '{"title":"Write README","description":"Document the API","status":"TODO","userId":1}'
+  -d '{"title":"Write README","description":"Document the API","status":"TODO","userId":1,"dueDate":"2026-12-20","priority":"HIGH"}'
 ```
 
-List / filter tasks:
+List / filter / sort tasks:
 
 ```bash
 curl 'http://localhost:8080/api/tasks'
-curl 'http://localhost:8080/api/tasks?status=TODO&userId=1'
+curl 'http://localhost:8080/api/tasks?status=TODO&userId=1&priority=HIGH&sort=dueDate'
 ```
 
-Update a task:
+Partially update a task (`PATCH`) or replace (`PUT`):
 
 ```bash
+curl -X PATCH http://localhost:8080/api/tasks/1 \
+  -H 'Content-Type: application/json' \
+  -d '{"status":"IN_PROGRESS"}'
+
 curl -X PUT http://localhost:8080/api/tasks/1 \
   -H 'Content-Type: application/json' \
-  -d '{"title":"Write README","description":"Completed","status":"DONE","userId":1}'
+  -d '{"title":"Write README","description":"Completed","status":"DONE","userId":1,"dueDate":"2026-12-20","priority":"HIGH"}'
 ```
 
 Delete a task, then its user:
@@ -295,40 +401,38 @@ curl -X DELETE http://localhost:8080/api/users/1
 
 ## Postman
 
-1. Start the application (`./mvnw spring-boot:run`).
-2. Import `postman/Task-Management-API.postman_collection.json` into Postman.
-3. Confirm the `baseUrl` collection variable is `http://localhost:8080`.
-4. Run the **entire collection** in order using the Collection Runner.
+1. Start MySQL and ensure `.env` is loaded in your terminal (`set -a; source .env; set +a`).
+2. Start the application (`./mvnw spring-boot:run`).
+3. Import `postman/Task-Management-API.postman_collection.json` into Postman.
+4. Confirm the `baseUrl` collection variable is `http://localhost:8080`.
+5. Run the **entire collection** in order using the Collection Runner.
 
-The collection contains **79 requests** across 4 folders:
-- **1. Users - Main & Edge Cases** (10 requests): create, whitespace trimming & Unicode letters, 100/254 boundary lengths, list, get, update keeping own email (same & changed case), update email, delete without tasks, verify `404`.
-- **2. Tasks - Main & Edge Cases** (16 requests): omitted/null status defaulting to `TODO`, explicit `IN_PROGRESS`/`DONE`, 100/500 boundary lengths, search by status/user/both/empty/unknown user, get, update, reassign task & clear description.
-- **3. Error & Validation Cases** (43 requests): `400` validation & boundary overflow, malformed/empty JSON, invalid/lowercase enum & type mismatches, `405` unsupported `PATCH`, `415` `text/plain`, `404` missing resources/routes, `409` duplicate email (exact & case-insensitive) & delete-user-with-tasks conflict.
-- **4. Cleanup & Verification** (10 requests): deletes all test tasks and users created during the run and verifies `404` afterward.
+The collection contains **140 requests** across 4 folders:
+- **1. Users - Main & Edge Cases** (16 requests): create, whitespace trimming & Unicode letters, 100/254 boundary lengths, list, get, `PUT`/`PATCH` (including email case changes), delete without tasks, verify `404`.
+- **2. Tasks - Main & Edge Cases** (40 requests): omitted/null status & priority defaults, explicit statuses & boundaries, filter by status/user/priority/overdue/empty/unknown user, `dueDate` rules, `priority` & `dueDate` sorting, combined filters, `PUT`/`PATCH` updates.
+- **3. Error & Validation Cases** (65 requests): `400` validation, boundary overflows, malformed/empty JSON, invalid dates/enums/`sort`, `{}` `PATCH` bodies, `405` unsupported methods, `415` `text/plain`, `404` missing resources/routes, `409` duplicate email & delete-user-with-tasks conflict.
+- **4. Cleanup & Verification** (19 requests): deletes all test tasks before their owners and verifies `404` afterward.
 
-## Architecture
+## Architecture & Design Decisions
 
 ```text
 HTTP Request
-    -> Controller (HTTP mapping & @Valid DTOs)
-    -> Service (business rules & ownership checks)
-    -> Repository (synchronized in-memory list + JSON file I/O)
-    -> data/users.json & data/tasks.json
+    -> Controller (HTTP routing & @Valid DTOs)
+    -> Service (@Transactional business rules, ownership checks & Clock date validation)
+    -> Mapper (DTO <-> Entity conversion, defaults & computed overdue)
+    -> Repository (Spring Data JPA / JpaSpecificationExecutor)
+    -> MySQL (users & tasks tables via Hibernate + HikariCP)
 ```
 
-- Controllers handle HTTP routing, status codes, and Bean Validation (`@Valid`)
-- Services enforce ownership, email uniqueness, and conflict rules
-- Repositories perform thread-safe (`synchronized`) file-backed CRUD operations
-- `GlobalExceptionHandler` (`@RestControllerAdvice`) translates exceptions into consistent JSON error payloads
-- Circular dependencies are avoided by having `UserService` use `TaskRepository` directly rather than `TaskService`
-
-See [MASTER_GUIDE.md](MASTER_GUIDE.md) for detailed file-by-file traces, DI ordering, and annotation definitions.
+- **JPA `@Entity` classes (`User`, `Task`):** Replaced Java records because JPA requires non-final entities with a `protected` no-argument constructor and managed identity (`@GeneratedValue(strategy = GenerationType.IDENTITY)`). Enums (`TaskStatus`, `TaskPriority`) are stored with `@Enumerated(EnumType.STRING)` rather than ordinals so adding/reordering values cannot corrupt rows.
+- **`LAZY` `@ManyToOne` relationship:** `Task.user` uses `@ManyToOne(fetch = FetchType.LAZY, optional = false)` joined via `user_id` (`nullable = false`), with no `@OneToMany` collection on `User`. This avoids unintended eager graph loading while still enforcing foreign-key integrity at the database level.
+- **Spring Data JPA repositories & DB-side search:** `UserRepository` (`findByEmailIgnoreCase`) and `TaskRepository` (`existsByUserId`, `JpaSpecificationExecutor`) push all filtering and sorting into MySQL SQL queries (`CASE` expressions for `priority` ranking `HIGH -> MEDIUM -> LOW` and null-last `dueDate` ordering), and `@EntityGraph(attributePaths = "user")` fetches task owners in the same query to avoid N+1 SQL statements.
+- **Transactions & `open-in-view=false`:** Write service methods use `@Transactional` and read methods use `@Transactional(readOnly = true)`, with entity-to-DTO mapping completed inside the transaction boundary so the connection is not held open during HTTP serialization.
+- **`TaskExportService` & `DataIntegrityViolationException`:** File export logic was moved out of `TaskRepository` into `TaskExportService` (keeping checked `TaskExportException`), and `GlobalExceptionHandler` translates database constraint violations into `409 Conflict` without exposing SQL details.
+- **Avoiding circular dependencies:** `TaskService` injects `UserRepository` directly (and `UserService` injects `TaskRepository` directly) rather than the two services injecting each other.
 
 ## Limitations
 
-- JSON files are not suitable for concurrent multi-instance deployments
-- Every write rewrites the entire data file
 - There is no authentication or authorization
-- There is no database-level foreign-key or unique constraint
 - List endpoints do not support pagination
-- `PatchUserRequest`, `PatchTaskRequest`, `UserMapper`, and `TaskMapper` are present in the codebase but currently unused by controllers/services
+- A field cannot be cleared (set back to `null`) through `PATCH`; `null` means "leave unchanged" (use `PUT` to clear optional fields such as `description` or `dueDate`)

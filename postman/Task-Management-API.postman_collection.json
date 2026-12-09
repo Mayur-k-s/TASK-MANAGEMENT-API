@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Task Management API",
-    "description": "Users and Tasks REST API (file storage). Run the folders in order with the Collection Runner: IDs and test inputs are passed between requests through collection variables.\n\nFolder 1 & 2 cover main CRUD flows, search filters, whitespace trimming, and boundary lengths.\nFolder 3 covers validation, enum/type mismatches, malformed JSON, method/media-type errors, 404s, and 409 conflicts.\nFolder 4 cleans up all created test records and verifies deletion.",
+    "description": "Users and Tasks REST API (file storage). Run the folders in order with the Collection Runner: IDs, local dates, and test inputs are passed between requests through collection variables.\n\nFolder 1 & 2 cover main CRUD flows, PATCH partial updates, due dates & overdue checks, priorities (LOW/MEDIUM/HIGH), search filters, and sorting (priority / dueDate).\nFolder 3 covers validation, PATCH empty/invalid cases, past/invalid due dates, priority/sort errors, malformed JSON, method/media-type errors, 404s, and 409 conflicts.\nFolder 4 cleans up all created test records and verifies deletion.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -378,6 +378,279 @@
           ]
         },
         {
+          "name": "Patch user (name only with surrounding spaces -> trimmed)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/{{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "{{userId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"  Mayur Patched  \"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "PATCH updates only name (trims surrounding whitespace) and leaves email unchanged."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Name patched/trimmed and email unchanged\", function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.id).to.eql(Number(pm.collectionVariables.get(\"userId\")));",
+                  "    pm.expect(data.name).to.eql(\"Mayur Patched\");",
+                  "    pm.expect(data.email).to.eql(pm.collectionVariables.get(\"userEmailAltCase\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify patched user name persisted (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/{{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "{{userId}}"
+              ]
+            },
+            "description": "Confirms PATCH name change was persisted."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Persisted name and email match\", function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.name).to.eql(\"Mayur Patched\");",
+                  "    pm.expect(data.email).to.eql(pm.collectionVariables.get(\"userEmailAltCase\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Patch user (email only)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/{{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "{{userId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userEmailPatched}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "PATCH updates only email while leaving name unchanged."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const suffix = Date.now() + \"_\" + Math.floor(1000 + Math.random() * 9000);",
+                  "pm.collectionVariables.set(\"userEmailPatched\", \"patched\" + suffix + \"@example.com\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Email patched and name unchanged\", function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.name).to.eql(\"Mayur Patched\");",
+                  "    pm.expect(data.email).to.eql(pm.collectionVariables.get(\"userEmailPatched\"));",
+                  "    pm.collectionVariables.set(\"userEmail\", data.email);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify patched user email persisted (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/{{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "{{userId}}"
+              ]
+            },
+            "description": "Confirms PATCH email change was persisted."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Persisted email matches patched email\", function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.name).to.eql(\"Mayur Patched\");",
+                  "    pm.expect(data.email).to.eql(pm.collectionVariables.get(\"userEmail\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Patch user (own email in different case -> allowed 200)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/{{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "{{userId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userEmailAltCase}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "PATCHing own email with different letter casing is allowed (200) and does not trigger 409."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const email = pm.collectionVariables.get(\"userEmail\");",
+                  "pm.collectionVariables.set(\"userEmailAltCase\", email.toUpperCase());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Case-changed own email accepted on PATCH\", function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.name).to.eql(\"Mayur Patched\");",
+                  "    pm.expect(data.email).to.eql(pm.collectionVariables.get(\"userEmailAltCase\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify patched own-email casing persisted (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/{{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "{{userId}}"
+              ]
+            },
+            "description": "Confirms PATCH with uppercase own email was persisted."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Persisted email matches uppercase value\", function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.email).to.eql(pm.collectionVariables.get(\"userEmailAltCase\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Update user (change to new unique email)",
           "request": {
             "method": "PUT",
@@ -506,7 +779,7 @@
       "name": "2. Tasks - Main & Edge Cases",
       "item": [
         {
-          "name": "Create task (status omitted -> TODO, description omitted -> null)",
+          "name": "Create task (status omitted -> TODO, description omitted -> null, defaults priority MEDIUM)",
           "request": {
             "method": "POST",
             "header": [
@@ -533,7 +806,8 @@
                   "language": "json"
                 }
               }
-            }
+            },
+            "description": "Creates a task without status, description, dueDate, or priority and checks default values."
           },
           "event": [
             {
@@ -542,13 +816,16 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 201 (created)\", function () { pm.response.to.have.status(201); });",
-                  "pm.test(\"Status defaults to TODO and description is null\", function () {",
+                  "pm.test(\"Defaults status=TODO, priority=MEDIUM, dueDate=null, overdue=false\", function () {",
                   "    const data = pm.response.json();",
                   "    pm.expect(data.id).to.be.a(\"number\");",
                   "    pm.expect(data.title).to.eql(\"Write README\");",
                   "    pm.expect(data.description).to.be.null;",
                   "    pm.expect(data.status).to.eql(\"TODO\");",
                   "    pm.expect(data.userId).to.eql(Number(pm.collectionVariables.get(\"userId\")));",
+                  "    pm.expect(data.dueDate).to.be.null;",
+                  "    pm.expect(data.priority).to.eql(\"MEDIUM\");",
+                  "    pm.expect(data.overdue).to.eql(false);",
                   "    pm.collectionVariables.set(\"taskId\", data.id);",
                   "});"
                 ]
@@ -593,13 +870,16 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 201 (created)\", function () { pm.response.to.have.status(201); });",
-                  "pm.test(\"Explicit status and fields preserved\", function () {",
+                  "pm.test(\"Explicit status and default priority/dueDate/overdue preserved\", function () {",
                   "    const data = pm.response.json();",
                   "    pm.expect(data.id).to.be.a(\"number\");",
                   "    pm.expect(data.title).to.eql(\"Build frontend\");",
                   "    pm.expect(data.description).to.eql(\"Simple page\");",
                   "    pm.expect(data.status).to.eql(\"IN_PROGRESS\");",
                   "    pm.expect(data.userId).to.eql(Number(pm.collectionVariables.get(\"userId\")));",
+                  "    pm.expect(data.dueDate).to.be.null;",
+                  "    pm.expect(data.priority).to.eql(\"MEDIUM\");",
+                  "    pm.expect(data.overdue).to.eql(false);",
                   "    pm.collectionVariables.set(\"taskId2\", data.id);",
                   "});"
                 ]
@@ -662,6 +942,9 @@
                   "    pm.expect(data.description.length).to.eql(500);",
                   "    pm.expect(data.status).to.eql(\"DONE\");",
                   "    pm.expect(data.userId).to.eql(Number(pm.collectionVariables.get(\"userId2\")));",
+                  "    pm.expect(data.dueDate).to.be.null;",
+                  "    pm.expect(data.priority).to.eql(\"MEDIUM\");",
+                  "    pm.expect(data.overdue).to.eql(false);",
                   "    pm.collectionVariables.set(\"taskId3\", data.id);",
                   "});"
                 ]
@@ -670,7 +953,7 @@
           ]
         },
         {
-          "name": "Create task (explicit null status -> TODO, digits-only title, empty description)",
+          "name": "Create task (explicit null status/priority -> defaults, digits-only title, empty description)",
           "request": {
             "method": "POST",
             "header": [
@@ -691,14 +974,14 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"title\": \"12345\",\n  \"description\": \"\",\n  \"status\": null,\n  \"userId\": {{userId2}}\n}",
+              "raw": "{\n  \"title\": \"12345\",\n  \"description\": \"\",\n  \"status\": null,\n  \"priority\": null,\n  \"userId\": {{userId2}}\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
             },
-            "description": "Edge case: unlike User.name, Task.title allows digits without letters; explicit null status defaults to TODO; empty string description is preserved."
+            "description": "Edge case: explicit null status defaults to TODO, explicit null priority defaults to MEDIUM, digits-only title and empty description preserved."
           },
           "event": [
             {
@@ -707,12 +990,15 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 201 (created)\", function () { pm.response.to.have.status(201); });",
-                  "pm.test(\"Null status defaults to TODO and digits title/empty description accepted\", function () {",
+                  "pm.test(\"Null status/priority default and digits title/empty description accepted\", function () {",
                   "    const data = pm.response.json();",
                   "    pm.expect(data.id).to.be.a(\"number\");",
                   "    pm.expect(data.title).to.eql(\"12345\");",
                   "    pm.expect(data.description).to.eql(\"\");",
                   "    pm.expect(data.status).to.eql(\"TODO\");",
+                  "    pm.expect(data.priority).to.eql(\"MEDIUM\");",
+                  "    pm.expect(data.dueDate).to.be.null;",
+                  "    pm.expect(data.overdue).to.eql(false);",
                   "    pm.expect(data.userId).to.eql(Number(pm.collectionVariables.get(\"userId2\")));",
                   "    pm.collectionVariables.set(\"taskId4\", data.id);",
                   "});"
@@ -744,12 +1030,14 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });",
-                  "pm.test(\"Response is an array containing all created tasks\", function () {",
+                  "pm.test(\"Response is an array containing all created tasks with new fields\", function () {",
                   "    const arr = pm.response.json();",
                   "    pm.expect(arr).to.be.an(\"array\").that.is.not.empty;",
                   "    arr.forEach(t => {",
-                  "        pm.expect(t).to.have.all.keys(\"id\", \"title\", \"description\", \"status\", \"userId\");",
+                  "        pm.expect(t).to.have.all.keys(\"id\", \"title\", \"description\", \"status\", \"userId\", \"dueDate\", \"priority\", \"overdue\");",
                   "        pm.expect([\"TODO\", \"IN_PROGRESS\", \"DONE\"]).to.include(t.status);",
+                  "        pm.expect([\"LOW\", \"MEDIUM\", \"HIGH\"]).to.include(t.priority);",
+                  "        pm.expect(t.overdue).to.be.a(\"boolean\");",
                   "    });",
                   "    const ids = arr.map(t => t.id);",
                   "    pm.expect(ids).to.include(Number(pm.collectionVariables.get(\"taskId\")));",
@@ -918,10 +1206,13 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });",
-                  "pm.test(\"Non-empty DONE results include taskId3\", function () {",
+                  "pm.test(\"Non-empty DONE results include taskId3 and never report overdue=true\", function () {",
                   "    const arr = pm.response.json();",
                   "    pm.expect(arr).to.be.an(\"array\").that.is.not.empty;",
-                  "    arr.forEach(t => pm.expect(t.status).to.eql(\"DONE\"));",
+                  "    arr.forEach(t => {",
+                  "        pm.expect(t.status).to.eql(\"DONE\");",
+                  "        pm.expect(t.overdue).to.eql(false);",
+                  "    });",
                   "    const ids = arr.map(t => t.id);",
                   "    pm.expect(ids).to.include(Number(pm.collectionVariables.get(\"taskId3\")));",
                   "});"
@@ -1134,6 +1425,9 @@
                   "    pm.expect(data.description).to.be.null;",
                   "    pm.expect(data.status).to.eql(\"TODO\");",
                   "    pm.expect(data.userId).to.eql(Number(pm.collectionVariables.get(\"userId\")));",
+                  "    pm.expect(data.dueDate).to.be.null;",
+                  "    pm.expect(data.priority).to.eql(\"MEDIUM\");",
+                  "    pm.expect(data.overdue).to.eql(false);",
                   "});"
                 ]
               }
@@ -1178,13 +1472,16 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });",
-                  "pm.test(\"All fields replaced accurately\", function () {",
+                  "pm.test(\"All fields replaced accurately with defaults for omitted dueDate/priority\", function () {",
                   "    const data = pm.response.json();",
                   "    pm.expect(data.id).to.eql(Number(pm.collectionVariables.get(\"taskId\")));",
                   "    pm.expect(data.title).to.eql(\"Write README v2\");",
                   "    pm.expect(data.description).to.eql(\"Done\");",
                   "    pm.expect(data.status).to.eql(\"DONE\");",
                   "    pm.expect(data.userId).to.eql(Number(pm.collectionVariables.get(\"userId\")));",
+                  "    pm.expect(data.dueDate).to.be.null;",
+                  "    pm.expect(data.priority).to.eql(\"MEDIUM\");",
+                  "    pm.expect(data.overdue).to.eql(false);",
                   "});"
                 ]
               }
@@ -1237,6 +1534,1251 @@
                   "    pm.expect(data.description).to.be.null;",
                   "    pm.expect(data.status).to.eql(\"IN_PROGRESS\");",
                   "    pm.expect(data.userId).to.eql(Number(pm.collectionVariables.get(\"userId\")));",
+                  "    pm.expect(data.dueDate).to.be.null;",
+                  "    pm.expect(data.priority).to.eql(\"MEDIUM\");",
+                  "    pm.expect(data.overdue).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Patch task (status only)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{taskId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"IN_PROGRESS\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Changes only status on taskId; title, description, userId, dueDate, priority remain unchanged."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Only status changed\", function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.id).to.eql(Number(pm.collectionVariables.get(\"taskId\")));",
+                  "    pm.expect(data.title).to.eql(\"Write README v2\");",
+                  "    pm.expect(data.description).to.eql(\"Done\");",
+                  "    pm.expect(data.status).to.eql(\"IN_PROGRESS\");",
+                  "    pm.expect(data.userId).to.eql(Number(pm.collectionVariables.get(\"userId\")));",
+                  "    pm.expect(data.dueDate).to.be.null;",
+                  "    pm.expect(data.priority).to.eql(\"MEDIUM\");",
+                  "    pm.expect(data.overdue).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify patched task status persisted (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{taskId}}"
+              ]
+            },
+            "description": "Confirms status-only PATCH was saved."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Persisted status is IN_PROGRESS and other fields unchanged\", function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.status).to.eql(\"IN_PROGRESS\");",
+                  "    pm.expect(data.title).to.eql(\"Write README v2\");",
+                  "    pm.expect(data.description).to.eql(\"Done\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Patch task (title only)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{taskId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Patched README title\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Changes only title on taskId; other fields remain unchanged."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Only title changed\", function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.title).to.eql(\"Patched README title\");",
+                  "    pm.expect(data.description).to.eql(\"Done\");",
+                  "    pm.expect(data.status).to.eql(\"IN_PROGRESS\");",
+                  "    pm.expect(data.userId).to.eql(Number(pm.collectionVariables.get(\"userId\")));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify patched task title persisted (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{taskId}}"
+              ]
+            },
+            "description": "Confirms title-only PATCH was saved."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Persisted title is Patched README title\", function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.title).to.eql(\"Patched README title\");",
+                  "    pm.expect(data.status).to.eql(\"IN_PROGRESS\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Patch task (owner only to userId2)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{taskId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": {{userId2}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Changes only userId to userId2; title, description, status remain unchanged."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Only userId changed to userId2\", function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.userId).to.eql(Number(pm.collectionVariables.get(\"userId2\")));",
+                  "    pm.expect(data.title).to.eql(\"Patched README title\");",
+                  "    pm.expect(data.description).to.eql(\"Done\");",
+                  "    pm.expect(data.status).to.eql(\"IN_PROGRESS\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify patched task owner persisted (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{taskId}}"
+              ]
+            },
+            "description": "Confirms owner-only PATCH was saved."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Persisted owner is userId2\", function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.userId).to.eql(Number(pm.collectionVariables.get(\"userId2\")));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Patch task (multiple fields at once)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{taskId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Multi-Patched Task\",\n  \"description\": \"Updated via PATCH\",\n  \"status\": \"DONE\",\n  \"userId\": {{userId}},\n  \"priority\": \"HIGH\",\n  \"dueDate\": \"{{futureDate}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Updates title, description, status, userId, priority, and dueDate together in one PATCH request."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function localDateOffset(days) {",
+                  "    const d = new Date();",
+                  "    d.setDate(d.getDate() + days);",
+                  "    const y = d.getFullYear();",
+                  "    const m = String(d.getMonth() + 1).padStart(2, \"0\");",
+                  "    const day = String(d.getDate()).padStart(2, \"0\");",
+                  "    return `${y}-${m}-${day}`;",
+                  "}",
+                  "pm.collectionVariables.set(\"futureDate\", localDateOffset(10));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"All patched fields updated accurately\", function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.title).to.eql(\"Multi-Patched Task\");",
+                  "    pm.expect(data.description).to.eql(\"Updated via PATCH\");",
+                  "    pm.expect(data.status).to.eql(\"DONE\");",
+                  "    pm.expect(data.userId).to.eql(Number(pm.collectionVariables.get(\"userId\")));",
+                  "    pm.expect(data.priority).to.eql(\"HIGH\");",
+                  "    pm.expect(data.dueDate).to.eql(pm.collectionVariables.get(\"futureDate\"));",
+                  "    pm.expect(data.overdue).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify multi-field patched task persisted (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{taskId}}"
+              ]
+            },
+            "description": "Confirms multi-field PATCH changes were saved."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"All multi-field PATCH updates persisted\", function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.title).to.eql(\"Multi-Patched Task\");",
+                  "    pm.expect(data.description).to.eql(\"Updated via PATCH\");",
+                  "    pm.expect(data.status).to.eql(\"DONE\");",
+                  "    pm.expect(data.priority).to.eql(\"HIGH\");",
+                  "    pm.expect(data.dueDate).to.eql(pm.collectionVariables.get(\"futureDate\"));",
+                  "    pm.expect(data.overdue).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create task with future dueDate (+10 days)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Future due date task\",\n  \"dueDate\": \"{{futureDate}}\",\n  \"userId\": {{userId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Creates a task with local future dueDate (+10 days) and verifies overdue=false."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function localDateOffset(days) {",
+                  "    const d = new Date();",
+                  "    d.setDate(d.getDate() + days);",
+                  "    const y = d.getFullYear();",
+                  "    const m = String(d.getMonth() + 1).padStart(2, \"0\");",
+                  "    const day = String(d.getDate()).padStart(2, \"0\");",
+                  "    return `${y}-${m}-${day}`;",
+                  "}",
+                  "pm.collectionVariables.set(\"futureDate\", localDateOffset(10));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 201 (created)\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"dueDate echoed back and overdue is false\", function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.id).to.be.a(\"number\");",
+                  "    pm.expect(data.dueDate).to.eql(pm.collectionVariables.get(\"futureDate\"));",
+                  "    pm.expect(data.overdue).to.eql(false);",
+                  "    pm.expect(data.priority).to.eql(\"MEDIUM\");",
+                  "    pm.collectionVariables.set(\"taskDueFutureId\", data.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create task with dueDate equal to today",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Due today task\",\n  \"dueDate\": \"{{todayDate}}\",\n  \"userId\": {{userId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Verifies today's local date is allowed on create and overdue is false."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function localDateOffset(days) {",
+                  "    const d = new Date();",
+                  "    d.setDate(d.getDate() + days);",
+                  "    const y = d.getFullYear();",
+                  "    const m = String(d.getMonth() + 1).padStart(2, \"0\");",
+                  "    const day = String(d.getDate()).padStart(2, \"0\");",
+                  "    return `${y}-${m}-${day}`;",
+                  "}",
+                  "pm.collectionVariables.set(\"todayDate\", localDateOffset(0));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 201 (created)\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"Today dueDate allowed and overdue is false\", function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.id).to.be.a(\"number\");",
+                  "    pm.expect(data.dueDate).to.eql(pm.collectionVariables.get(\"todayDate\"));",
+                  "    pm.expect(data.overdue).to.eql(false);",
+                  "    pm.collectionVariables.set(\"taskDueTodayId\", data.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create DONE task with dueDate (DONE never reports overdue=true)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Completed task with dueDate\",\n  \"status\": \"DONE\",\n  \"dueDate\": \"{{futureDate}}\",\n  \"userId\": {{userId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Verifies a DONE task reports overdue=false even with a dueDate."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function localDateOffset(days) {",
+                  "    const d = new Date();",
+                  "    d.setDate(d.getDate() + days);",
+                  "    const y = d.getFullYear();",
+                  "    const m = String(d.getMonth() + 1).padStart(2, \"0\");",
+                  "    const day = String(d.getDate()).padStart(2, \"0\");",
+                  "    return `${y}-${m}-${day}`;",
+                  "}",
+                  "pm.collectionVariables.set(\"futureDate\", localDateOffset(10));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 201 (created)\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"DONE task has overdue=false\", function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.status).to.eql(\"DONE\");",
+                  "    pm.expect(data.overdue).to.eql(false);",
+                  "    pm.collectionVariables.set(\"taskDoneDueId\", data.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update task (PUT keeping same stored dueDate while changing title)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskDueFutureId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{taskDueFutureId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Future due date updated\",\n  \"description\": \"Updated title\",\n  \"status\": \"TODO\",\n  \"userId\": {{userId}},\n  \"dueDate\": \"{{futureDate}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "PUT keeping the same stored dueDate while changing title succeeds (200)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Title changed, dueDate kept, priority defaults to MEDIUM\", function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.title).to.eql(\"Future due date updated\");",
+                  "    pm.expect(data.dueDate).to.eql(pm.collectionVariables.get(\"futureDate\"));",
+                  "    pm.expect(data.priority).to.eql(\"MEDIUM\");",
+                  "    pm.expect(data.overdue).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Patch task with new future dueDate (+20 days)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskDueFutureId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{taskDueFutureId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dueDate\": \"{{futureDate2}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "PATCH updating dueDate to a new future date (+20 days) succeeds (200)."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function localDateOffset(days) {",
+                  "    const d = new Date();",
+                  "    d.setDate(d.getDate() + days);",
+                  "    const y = d.getFullYear();",
+                  "    const m = String(d.getMonth() + 1).padStart(2, \"0\");",
+                  "    const day = String(d.getDate()).padStart(2, \"0\");",
+                  "    return `${y}-${m}-${day}`;",
+                  "}",
+                  "pm.collectionVariables.set(\"futureDate2\", localDateOffset(20));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"dueDate updated to new future date and overdue is false\", function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.dueDate).to.eql(pm.collectionVariables.get(\"futureDate2\"));",
+                  "    pm.expect(data.overdue).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Search overdue tasks (?overdue=true)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks?overdue=true",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ],
+              "query": [
+                {
+                  "key": "overdue",
+                  "value": "true"
+                }
+              ]
+            },
+            "description": "Checks overdue=true filtering. Note: past dueDates are rejected by the API on creation, so a task cannot be made overdue through the API without directly modifying data files; an empty array [] is therefore acceptable here."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Every returned task (if any) has overdue=true and status!=DONE\", function () {",
+                  "    const arr = pm.response.json();",
+                  "    pm.expect(arr).to.be.an(\"array\");",
+                  "    arr.forEach(t => {",
+                  "        pm.expect(t.overdue).to.eql(true);",
+                  "        pm.expect(t.status).to.not.eql(\"DONE\");",
+                  "    });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify DONE tasks never report overdue=true",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks?status=DONE",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "DONE"
+                }
+              ]
+            },
+            "description": "Ensures no task with status DONE ever returns overdue=true."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Every DONE task reports overdue=false\", function () {",
+                  "    const arr = pm.response.json();",
+                  "    pm.expect(arr).to.be.an(\"array\").that.is.not.empty;",
+                  "    arr.forEach(t => {",
+                  "        pm.expect(t.status).to.eql(\"DONE\");",
+                  "        pm.expect(t.overdue).to.eql(false);",
+                  "    });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create dedicated user for priority & sort tests",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Sort User\",\n  \"email\": \"{{sortUserEmail}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Dedicated owner so sort and priority assertions are isolated from existing data in data/tasks.json."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const suffix = Date.now() + \"_\" + Math.floor(1000 + Math.random() * 9000);",
+                  "pm.collectionVariables.set(\"sortUserEmail\", \"sort\" + suffix + \"@example.com\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 201 (created)\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"Saved sortUserId\", function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.id).to.be.a(\"number\");",
+                  "    pm.collectionVariables.set(\"sortUserId\", data.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create priority task (LOW, due +15 days)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Priority LOW\",\n  \"status\": \"TODO\",\n  \"priority\": \"LOW\",\n  \"dueDate\": \"{{sortDueMid}}\",\n  \"userId\": {{sortUserId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Dedicated LOW priority task for sort/filter checks."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function localDateOffset(days) {",
+                  "    const d = new Date();",
+                  "    d.setDate(d.getDate() + days);",
+                  "    const y = d.getFullYear();",
+                  "    const m = String(d.getMonth() + 1).padStart(2, \"0\");",
+                  "    const day = String(d.getDate()).padStart(2, \"0\");",
+                  "    return `${y}-${m}-${day}`;",
+                  "}",
+                  "pm.collectionVariables.set(\"sortDueSoon\", localDateOffset(5));",
+                  "pm.collectionVariables.set(\"sortDueMid\", localDateOffset(15));",
+                  "pm.collectionVariables.set(\"sortDueLate\", localDateOffset(25));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 201 (created)\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"Priority is LOW\", function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.priority).to.eql(\"LOW\");",
+                  "    pm.collectionVariables.set(\"sortTaskLowId\", data.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create priority task (HIGH, due +25 days)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Priority HIGH Late\",\n  \"status\": \"TODO\",\n  \"priority\": \"HIGH\",\n  \"dueDate\": \"{{sortDueLate}}\",\n  \"userId\": {{sortUserId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Dedicated HIGH priority task with later due date (+25 days)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 201 (created)\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"Priority is HIGH\", function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.priority).to.eql(\"HIGH\");",
+                  "    pm.collectionVariables.set(\"sortTaskHighLateId\", data.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create priority task (MEDIUM explicit, no dueDate)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Priority MEDIUM No Date\",\n  \"status\": \"TODO\",\n  \"priority\": \"MEDIUM\",\n  \"userId\": {{sortUserId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Dedicated explicit MEDIUM priority task with null dueDate (should sort last on dueDate)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 201 (created)\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"Priority is MEDIUM and dueDate is null\", function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.priority).to.eql(\"MEDIUM\");",
+                  "    pm.expect(data.dueDate).to.be.null;",
+                  "    pm.collectionVariables.set(\"sortTaskMediumId\", data.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create priority task (HIGH, due +5 days)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Priority HIGH Soon\",\n  \"status\": \"TODO\",\n  \"priority\": \"HIGH\",\n  \"dueDate\": \"{{sortDueSoon}}\",\n  \"userId\": {{sortUserId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Dedicated HIGH priority task with soonest due date (+5 days)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 201 (created)\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"Priority is HIGH\", function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.priority).to.eql(\"HIGH\");",
+                  "    pm.collectionVariables.set(\"sortTaskHighSoonId\", data.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Filter tasks by priority=HIGH",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks?priority=HIGH",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ],
+              "query": [
+                {
+                  "key": "priority",
+                  "value": "HIGH"
+                }
+              ]
+            },
+            "description": "Every returned task must have priority=HIGH."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Every returned task is HIGH priority\", function () {",
+                  "    const arr = pm.response.json();",
+                  "    pm.expect(arr).to.be.an(\"array\").that.is.not.empty;",
+                  "    arr.forEach(t => pm.expect(t.priority).to.eql(\"HIGH\"));",
+                  "    const ids = arr.map(t => t.id);",
+                  "    pm.expect(ids).to.include(Number(pm.collectionVariables.get(\"sortTaskHighSoonId\")));",
+                  "    pm.expect(ids).to.include(Number(pm.collectionVariables.get(\"sortTaskHighLateId\")));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sort tasks by priority (HIGH -> MEDIUM -> LOW)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks?userId={{sortUserId}}&sort=priority",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ],
+              "query": [
+                {
+                  "key": "userId",
+                  "value": "{{sortUserId}}"
+                },
+                {
+                  "key": "sort",
+                  "value": "priority"
+                }
+              ]
+            },
+            "description": "Verifies sort=priority orders HIGH first, then MEDIUM, then LOW."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Ordered HIGH, HIGH, MEDIUM, LOW\", function () {",
+                  "    const arr = pm.response.json();",
+                  "    pm.expect(arr.map(t => t.priority)).to.eql([\"HIGH\", \"HIGH\", \"MEDIUM\", \"LOW\"]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sort tasks by dueDate (soonest first, null last)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks?userId={{sortUserId}}&sort=dueDate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ],
+              "query": [
+                {
+                  "key": "userId",
+                  "value": "{{sortUserId}}"
+                },
+                {
+                  "key": "sort",
+                  "value": "dueDate"
+                }
+              ]
+            },
+            "description": "Verifies sort=dueDate puts soonest dueDate first and null dueDate last."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Ordered soonest dueDate first and null last\", function () {",
+                  "    const arr = pm.response.json();",
+                  "    pm.expect(arr.map(t => t.dueDate)).to.eql([",
+                  "        pm.collectionVariables.get(\"sortDueSoon\"),",
+                  "        pm.collectionVariables.get(\"sortDueMid\"),",
+                  "        pm.collectionVariables.get(\"sortDueLate\"),",
+                  "        null",
+                  "    ]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Combined filter and sort (?status=TODO&userId={{sortUserId}}&priority=HIGH&sort=dueDate)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks?status=TODO&userId={{sortUserId}}&priority=HIGH&sort=dueDate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "TODO"
+                },
+                {
+                  "key": "userId",
+                  "value": "{{sortUserId}}"
+                },
+                {
+                  "key": "priority",
+                  "value": "HIGH"
+                },
+                {
+                  "key": "sort",
+                  "value": "dueDate"
+                }
+              ]
+            },
+            "description": "Verifies status, userId, priority filters and dueDate sort work together."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200 (ok)\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Matches all filters and sorted by dueDate\", function () {",
+                  "    const arr = pm.response.json();",
+                  "    const uid = Number(pm.collectionVariables.get(\"sortUserId\"));",
+                  "    pm.expect(arr).to.be.an(\"array\");",
+                  "    pm.expect(arr.length).to.eql(2);",
+                  "    arr.forEach(t => {",
+                  "        pm.expect(t.status).to.eql(\"TODO\");",
+                  "        pm.expect(t.userId).to.eql(uid);",
+                  "        pm.expect(t.priority).to.eql(\"HIGH\");",
+                  "    });",
+                  "    pm.expect(arr.map(t => t.dueDate)).to.eql([",
+                  "        pm.collectionVariables.get(\"sortDueSoon\"),",
+                  "        pm.collectionVariables.get(\"sortDueLate\")",
+                  "    ]);",
                   "});"
                 ]
               }
@@ -1618,7 +3160,7 @@
                   "pm.collectionVariables.set(\"longName\", \"A\".repeat(101));",
                   "const local = \"a\".repeat(40);",
                   "const domain = \"b\".repeat(60) + \".\" + \"c\".repeat(60) + \".\" + \"d\".repeat(60) + \".\" + \"e\".repeat(27) + \".com\";",
-                  "pm.collectionVariables.set(\"longEmail\", local + \"@\" + domain); // 40 + 1 + 214 = 255 chars"
+                  "pm.collectionVariables.set(\"longEmail\", local + \"@\" + domain);"
                 ]
               }
             },
@@ -1689,6 +3231,220 @@
                   "    const e = pm.response.json().errors;",
                   "    pm.expect(e.name).to.include(\"name must contain at least one letter\");",
                   "    pm.expect(e.email).to.include(\"email is not valid\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - patch user with empty {} body",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/{{userIdFallback}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "{{userIdFallback}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "PATCH with no fields provided must fail with 400 and message 'At least one field must be provided'."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"userIdFallback\", pm.collectionVariables.get(\"userId\") || \"1\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Message asks for at least one field\", function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.status).to.eql(400);",
+                  "    pm.expect(body.message).to.eql(\"At least one field must be provided\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - patch user with name having no letters",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/{{userIdFallback}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "{{userIdFallback}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"12345\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"userIdFallback\", pm.collectionVariables.get(\"userId\") || \"1\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Name validation error returned\", function () {",
+                  "    pm.expect(pm.response.json().errors.name).to.include(\"name must contain at least one letter\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - patch user with invalid email",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/{{userIdFallback}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "{{userIdFallback}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"not-an-email\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"userIdFallback\", pm.collectionVariables.get(\"userId\") || \"1\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Email validation error returned\", function () {",
+                  "    pm.expect(pm.response.json().errors.email).to.include(\"email is not valid\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - patch user with non-numeric id",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/abc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "abc"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Valid Name\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Message mentions invalid id parameter\", function () {",
+                  "    pm.expect(pm.response.json().message).to.include(\"Invalid value 'abc' for parameter 'id'\");",
                   "});"
                 ]
               }
@@ -2060,6 +3816,298 @@
           ]
         },
         {
+          "name": "400 - create task with past dueDate (-10 days)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Past due task\",\n  \"dueDate\": \"{{pastDate}}\",\n  \"userId\": {{userIdFallback}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function localDateOffset(days) {",
+                  "    const d = new Date();",
+                  "    d.setDate(d.getDate() + days);",
+                  "    const y = d.getFullYear();",
+                  "    const m = String(d.getMonth() + 1).padStart(2, \"0\");",
+                  "    const day = String(d.getDate()).padStart(2, \"0\");",
+                  "    return `${y}-${m}-${day}`;",
+                  "}",
+                  "pm.collectionVariables.set(\"userIdFallback\", pm.collectionVariables.get(\"userId\") || \"1\");",
+                  "pm.collectionVariables.set(\"pastDate\", localDateOffset(-10));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Message mentions dueDate\", function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.status).to.eql(400);",
+                  "    pm.expect(body.message).to.include(\"dueDate\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - create task with invalid dueDate format (20-12-2026)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Bad date format\",\n  \"dueDate\": \"20-12-2026\",\n  \"userId\": {{userIdFallback}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"userIdFallback\", pm.collectionVariables.get(\"userId\") || \"1\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Message mentions expected date format\", function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.status).to.eql(400);",
+                  "    pm.expect(body.message).to.include(\"yyyy-MM-dd\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - create task with non-date dueDate (tomorrow)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Non-date value\",\n  \"dueDate\": \"tomorrow\",\n  \"userId\": {{userIdFallback}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"userIdFallback\", pm.collectionVariables.get(\"userId\") || \"1\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Message mentions expected date format\", function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.status).to.eql(400);",
+                  "    pm.expect(body.message).to.include(\"yyyy-MM-dd\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - create task with invalid priority (URGENT)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Invalid priority\",\n  \"priority\": \"URGENT\",\n  \"userId\": {{userIdFallback}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"userIdFallback\", pm.collectionVariables.get(\"userId\") || \"1\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Message lists valid priorities\", function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.status).to.eql(400);",
+                  "    pm.expect(body.message).to.include(\"LOW\");",
+                  "    pm.expect(body.message).to.include(\"MEDIUM\");",
+                  "    pm.expect(body.message).to.include(\"HIGH\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - create task with lowercase priority (high)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Lowercase priority\",\n  \"priority\": \"high\",\n  \"userId\": {{userIdFallback}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"userIdFallback\", pm.collectionVariables.get(\"userId\") || \"1\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Message lists valid priorities\", function () {",
+                  "    const msg = pm.response.json().message;",
+                  "    pm.expect(msg).to.include(\"LOW\");",
+                  "    pm.expect(msg).to.include(\"MEDIUM\");",
+                  "    pm.expect(msg).to.include(\"HIGH\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "400 - update task without status (status required on PUT)",
           "request": {
             "method": "PUT",
@@ -2178,6 +4226,402 @@
           ]
         },
         {
+          "name": "400 - update task (PUT) with past dueDate",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskDueFutureFallback}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{taskDueFutureFallback}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Past due update\",\n  \"status\": \"TODO\",\n  \"userId\": {{userIdFallback}},\n  \"dueDate\": \"{{pastDate}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function localDateOffset(days) {",
+                  "    const d = new Date();",
+                  "    d.setDate(d.getDate() + days);",
+                  "    const y = d.getFullYear();",
+                  "    const m = String(d.getMonth() + 1).padStart(2, \"0\");",
+                  "    const day = String(d.getDate()).padStart(2, \"0\");",
+                  "    return `${y}-${m}-${day}`;",
+                  "}",
+                  "pm.collectionVariables.set(\"taskDueFutureFallback\", pm.collectionVariables.get(\"taskDueFutureId\") || pm.collectionVariables.get(\"taskId\") || \"1\");",
+                  "pm.collectionVariables.set(\"userIdFallback\", pm.collectionVariables.get(\"userId\") || \"1\");",
+                  "pm.collectionVariables.set(\"pastDate\", localDateOffset(-10));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Message mentions dueDate\", function () {",
+                  "    pm.expect(pm.response.json().message).to.include(\"dueDate\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - patch task with empty {} body",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskIdFallback}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{taskIdFallback}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"taskIdFallback\", pm.collectionVariables.get(\"taskId\") || \"1\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Message asks for at least one field\", function () {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"At least one field must be provided\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - patch task with blank title",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskIdFallback}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{taskIdFallback}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"   \"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"taskIdFallback\", pm.collectionVariables.get(\"taskId\") || \"1\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Title blank error returned\", function () {",
+                  "    pm.expect(pm.response.json().errors.title).to.include(\"title must not be blank\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - patch task with title over 100 characters",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskIdFallback}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{taskIdFallback}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"{{longTaskTitle}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"taskIdFallback\", pm.collectionVariables.get(\"taskId\") || \"1\");",
+                  "pm.collectionVariables.set(\"longTaskTitle\", \"T\".repeat(101));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Title max length error returned\", function () {",
+                  "    pm.expect(pm.response.json().errors.title).to.include(\"title must be at most 100 characters\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - patch task with invalid status",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskIdFallback}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{taskIdFallback}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"FINISHED\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"taskIdFallback\", pm.collectionVariables.get(\"taskId\") || \"1\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Message lists valid statuses\", function () {",
+                  "    pm.expect(pm.response.json().message).to.include(\"Valid statuses\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - patch task with past dueDate",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskIdFallback}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{taskIdFallback}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dueDate\": \"{{pastDate}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function localDateOffset(days) {",
+                  "    const d = new Date();",
+                  "    d.setDate(d.getDate() + days);",
+                  "    const y = d.getFullYear();",
+                  "    const m = String(d.getMonth() + 1).padStart(2, \"0\");",
+                  "    const day = String(d.getDate()).padStart(2, \"0\");",
+                  "    return `${y}-${m}-${day}`;",
+                  "}",
+                  "pm.collectionVariables.set(\"taskIdFallback\", pm.collectionVariables.get(\"taskId\") || \"1\");",
+                  "pm.collectionVariables.set(\"pastDate\", localDateOffset(-10));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Message mentions dueDate\", function () {",
+                  "    pm.expect(pm.response.json().message).to.include(\"dueDate\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - patch task with non-numeric id",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/abc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "abc"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Valid Title\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Message mentions invalid id parameter\", function () {",
+                  "    pm.expect(pm.response.json().message).to.include(\"Invalid value 'abc' for parameter 'id'\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "400 - search tasks with invalid status query param",
           "request": {
             "method": "GET",
@@ -2247,6 +4691,83 @@
                   "pm.test(\"Status is 400 (case-sensitive query enum)\", function () { pm.response.to.have.status(400); });",
                   "pm.test(\"Type mismatch message mentions todo\", function () {",
                   "    pm.expect(pm.response.json().message).to.include(\"Invalid value 'todo' for parameter 'status'\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - search tasks with invalid priority query param (URGENT)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks?priority=URGENT",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ],
+              "query": [
+                {
+                  "key": "priority",
+                  "value": "URGENT"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400 (invalid priority query)\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Message lists valid priority values\", function () {",
+                  "    const msg = pm.response.json().message;",
+                  "    pm.expect(msg).to.include(\"LOW\");",
+                  "    pm.expect(msg).to.include(\"MEDIUM\");",
+                  "    pm.expect(msg).to.include(\"HIGH\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - search tasks with invalid sort query param",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks?sort=title",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ],
+              "query": [
+                {
+                  "key": "sort",
+                  "value": "title"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400 (invalid sort)\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Exact sort error message returned\", function () {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"sort must be priority or dueDate\");",
                   "});"
                 ]
               }
@@ -2481,7 +5002,7 @@
           ]
         },
         {
-          "name": "405 - unsupported HTTP method (PATCH /api/users/{id})",
+          "name": "405 - unsupported HTTP method (PATCH /api/users)",
           "request": {
             "method": "PATCH",
             "header": [
@@ -2491,36 +5012,27 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/users/{{userIdFallback}}",
+              "raw": "{{baseUrl}}/api/users",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "users",
-                "{{userIdFallback}}"
+                "users"
               ]
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Patch attempt\"\n}",
+              "raw": "{\n  \"name\": \"Patch collection attempt\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
-            }
+            },
+            "description": "PATCH on collection URL /api/users (without /{id}) is unsupported and returns 405."
           },
           "event": [
-            {
-              "listen": "prerequest",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.collectionVariables.set(\"userIdFallback\", pm.collectionVariables.get(\"userId\") || \"1\");"
-                ]
-              }
-            },
             {
               "listen": "test",
               "script": {
@@ -2536,9 +5048,9 @@
           ]
         },
         {
-          "name": "405 - unsupported HTTP method (PATCH /api/tasks/{id})",
+          "name": "405 - unsupported HTTP method (PUT /api/tasks)",
           "request": {
-            "method": "PATCH",
+            "method": "PUT",
             "header": [
               {
                 "key": "Content-Type",
@@ -2546,36 +5058,27 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/tasks/{{taskIdFallback}}",
+              "raw": "{{baseUrl}}/api/tasks",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "tasks",
-                "{{taskIdFallback}}"
+                "tasks"
               ]
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"title\": \"Patch attempt\"\n}",
+              "raw": "{\n  \"title\": \"Put collection attempt\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
-            }
+            },
+            "description": "PUT on collection URL /api/tasks (without /{id}) is unsupported and returns 405."
           },
           "event": [
-            {
-              "listen": "prerequest",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.collectionVariables.set(\"taskIdFallback\", pm.collectionVariables.get(\"taskId\") || \"1\");"
-                ]
-              }
-            },
             {
               "listen": "test",
               "script": {
@@ -2836,6 +5339,52 @@
           ]
         },
         {
+          "name": "404 - patch unknown user id",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/999999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "999999"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Missing User\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", function () { pm.response.to.have.status(404); });",
+                  "pm.test(\"Message mentions User 999999 not found\", function () {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"User 999999 not found\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "404 - update missing task (task 404 checked before user lookup)",
           "request": {
             "method": "PUT",
@@ -2882,6 +5431,52 @@
           ]
         },
         {
+          "name": "404 - patch unknown task id",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/999999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "999999"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Missing task\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", function () { pm.response.to.have.status(404); });",
+                  "pm.test(\"Message mentions Task 999999 not found\", function () {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"Task 999999 not found\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "404 - update existing task with non-existent userId",
           "request": {
             "method": "PUT",
@@ -2892,14 +5487,14 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/tasks/{{taskId}}",
+              "raw": "{{baseUrl}}/api/tasks/{{taskIdFallback}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
                 "tasks",
-                "{{taskId}}"
+                "{{taskIdFallback}}"
               ]
             },
             "body": {
@@ -2913,6 +5508,70 @@
             }
           },
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"taskIdFallback\", pm.collectionVariables.get(\"taskId\") || \"1\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", function () { pm.response.to.have.status(404); });",
+                  "pm.test(\"Message mentions User 999999 not found\", function () {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"User 999999 not found\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "404 - patch existing task with non-existent userId",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskIdFallback}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{taskIdFallback}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": 999999\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"taskIdFallback\", pm.collectionVariables.get(\"taskId\") || \"1\");"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -3148,14 +5807,14 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/users/{{userId2}}",
+              "raw": "{{baseUrl}}/api/users/{{userId2Fallback}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
                 "users",
-                "{{userId2}}"
+                "{{userId2Fallback}}"
               ]
             },
             "body": {
@@ -3174,6 +5833,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
+                  "pm.collectionVariables.set(\"userId2Fallback\", pm.collectionVariables.get(\"userId2\") || \"1\");",
                   "const stored = pm.collectionVariables.get(\"userEmailAltCase\") || pm.collectionVariables.get(\"userEmail\");",
                   "const opposite = stored === stored.toUpperCase() ? stored.toLowerCase() : stored.toUpperCase();",
                   "pm.collectionVariables.set(\"dupOppositeCaseEmail\", opposite);"
@@ -3197,23 +5857,92 @@
           ]
         },
         {
-          "name": "409 - delete a user who still has tasks",
+          "name": "409 - patch user to another user's email (case-insensitive)",
           "request": {
-            "method": "DELETE",
-            "header": [],
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": {
-              "raw": "{{baseUrl}}/api/users/{{userId}}",
+              "raw": "{{baseUrl}}/api/users/{{userId2Fallback}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
                 "users",
-                "{{userId}}"
+                "{{userId2Fallback}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{dupOppositeCaseEmail}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"userId2Fallback\", pm.collectionVariables.get(\"userId2\") || \"1\");",
+                  "const stored = pm.collectionVariables.get(\"userEmailAltCase\") || pm.collectionVariables.get(\"userEmail\");",
+                  "const opposite = stored === stored.toUpperCase() ? stored.toLowerCase() : stored.toUpperCase();",
+                  "pm.collectionVariables.set(\"dupOppositeCaseEmail\", opposite);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 409\", function () { pm.response.to.have.status(409); });",
+                  "pm.test(\"PATCH cannot steal another user's email\", function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.status).to.eql(409);",
+                  "    pm.expect(body.message).to.include(\"already used\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "409 - delete a user who still has tasks",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/{{userIdFallback}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "{{userIdFallback}}"
               ]
             }
           },
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"userIdFallback\", pm.collectionVariables.get(\"userId\") || \"1\");"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -3411,6 +6140,209 @@
           ]
         },
         {
+          "name": "Delete future dueDate task",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskDueFutureId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{taskDueFutureId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 204 (no content)\", function () { pm.response.to.have.status(204); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete today dueDate task",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskDueTodayId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{taskDueTodayId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 204 (no content)\", function () { pm.response.to.have.status(204); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete DONE dueDate task",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskDoneDueId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{taskDoneDueId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 204 (no content)\", function () { pm.response.to.have.status(204); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete sort task (LOW)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{sortTaskLowId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{sortTaskLowId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 204 (no content)\", function () { pm.response.to.have.status(204); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete sort task (HIGH late)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{sortTaskHighLateId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{sortTaskHighLateId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 204 (no content)\", function () { pm.response.to.have.status(204); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete sort task (MEDIUM no date)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{sortTaskMediumId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{sortTaskMediumId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 204 (no content)\", function () { pm.response.to.have.status(204); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete sort task (HIGH soon)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{sortTaskHighSoonId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{sortTaskHighSoonId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 204 (no content)\", function () { pm.response.to.have.status(204); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Delete user 1 (now allowed after tasks deleted)",
           "request": {
             "method": "DELETE",
@@ -3454,6 +6386,35 @@
                 "api",
                 "users",
                 "{{userId2}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 204 (no content)\", function () { pm.response.to.have.status(204); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete sort user (now allowed after sort tasks deleted)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/{{sortUserId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "{{sortUserId}}"
               ]
             }
           },
@@ -3526,6 +6487,35 @@
               }
             }
           ]
+        },
+        {
+          "name": "Verify deleted sort user returns 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/{{sortUserId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "{{sortUserId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ]
         }
       ]
     }
@@ -3548,6 +6538,10 @@
       "value": ""
     },
     {
+      "key": "sortUserId",
+      "value": ""
+    },
+    {
       "key": "userEmail",
       "value": ""
     },
@@ -3560,7 +6554,15 @@
       "value": ""
     },
     {
+      "key": "userEmailPatched",
+      "value": ""
+    },
+    {
       "key": "boundaryUserEmailUpdated",
+      "value": ""
+    },
+    {
+      "key": "sortUserEmail",
       "value": ""
     },
     {
@@ -3596,6 +6598,34 @@
       "value": ""
     },
     {
+      "key": "taskDueFutureId",
+      "value": ""
+    },
+    {
+      "key": "taskDueTodayId",
+      "value": ""
+    },
+    {
+      "key": "taskDoneDueId",
+      "value": ""
+    },
+    {
+      "key": "sortTaskLowId",
+      "value": ""
+    },
+    {
+      "key": "sortTaskHighLateId",
+      "value": ""
+    },
+    {
+      "key": "sortTaskMediumId",
+      "value": ""
+    },
+    {
+      "key": "sortTaskHighSoonId",
+      "value": ""
+    },
+    {
       "key": "maxTitle",
       "value": ""
     },
@@ -3612,11 +6642,47 @@
       "value": ""
     },
     {
+      "key": "todayDate",
+      "value": ""
+    },
+    {
+      "key": "futureDate",
+      "value": ""
+    },
+    {
+      "key": "futureDate2",
+      "value": ""
+    },
+    {
+      "key": "pastDate",
+      "value": ""
+    },
+    {
+      "key": "sortDueSoon",
+      "value": ""
+    },
+    {
+      "key": "sortDueMid",
+      "value": ""
+    },
+    {
+      "key": "sortDueLate",
+      "value": ""
+    },
+    {
       "key": "userIdFallback",
       "value": "1"
     },
     {
+      "key": "userId2Fallback",
+      "value": "1"
+    },
+    {
       "key": "taskIdFallback",
+      "value": "1"
+    },
+    {
+      "key": "taskDueFutureFallback",
       "value": "1"
     },
     {

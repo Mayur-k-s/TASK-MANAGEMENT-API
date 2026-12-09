@@ -1,9 +1,12 @@
 package com.taskmanager.dto.request;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
+import com.taskmanager.model.TaskPriority;
 import com.taskmanager.model.TaskStatus;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.time.LocalDate;
 
 public record CreateTaskRequest(
         @NotBlank(message = "title is required")
@@ -16,5 +19,10 @@ public record CreateTaskRequest(
         TaskStatus status,
 
         @NotNull(message = "userId is required")
-        Long userId) {
+        Long userId,
+
+        @JsonFormat(pattern = "yyyy-MM-dd")
+        LocalDate dueDate,
+
+        TaskPriority priority) {
 }

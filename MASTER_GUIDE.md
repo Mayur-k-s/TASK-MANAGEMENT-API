@@ -280,7 +280,7 @@ Repositories manage in-memory lists, thread safety (`synchronized`), monotonical
 
 ## 6. Error & Exception Handling Flow
 
-Whenever an error occurs before or inside a controller, Spring routes the exception to `GlobalExceptionHandler` (`@RestControllerAdvice`):
+Whenever an error occurs before or inside a controller, Spring routes the exception to `GlobalExceptionHandler` (`@RestControllerAdvice`) and logs `500` errors via SLF4J `Logger`:
 
 | Exception | Cause | Handler Method | HTTP & JSON Response |
 |---|---|---|---|
@@ -290,7 +290,7 @@ Whenever an error occurs before or inside a controller, Spring routes the except
 | `ApiException` (`ResourceNotFoundException`, `EmailConflictException`, `UserTaskConflictException`) | Missing user/task (`404`), duplicate email (`409`), deleting user with tasks (`409`) | `handleApi` | `404` or `409` `{"status": <code>, "message": "<ex.getMessage()>"}` |
 | `TaskExportException` | Checked I/O failure during `exportJsonTo(...)` | `handleTaskExport` | `500` `{"status": 500, "message": "<ex.getMessage()>"}` |
 | Spring `ErrorResponse` exceptions (via `handleOther`) | Wrong HTTP method like `PATCH` (`405`), bad `Content-Type` like `text/plain` (`415`), unknown route (`404`) | `handleOther` | Preserves Spring's status code + detail `{"status": <code>, "message": "<detail>"}` |
-| Any other `Exception` | Unexpected server bug / runtime error | `handleOther` | Logs stack trace and returns `500` `{"status": 500, "message": "Something went wrong on the server"}` |
+| Any other `Exception` | Unexpected server bug / runtime error | `handleOther` | Logs stack trace (`log.error("Unexpected error", ex)`) and returns `500` `{"status": 500, "message": "Something went wrong on the server"}` |
 
 **Important Validation/Lookup Order Precedence:**
 1. Body readability / enum deserialization (`400`) runs **first**.
@@ -331,7 +331,7 @@ Whenever an error occurs before or inside a controller, Spring routes the except
 - `@Component` (`org.springframework.stereotype.Component`): Generic Spring-managed bean (`UserMapper`, `TaskMapper`).
 - `HttpStatus` (`org.springframework.http.HttpStatus`): Enum of HTTP status codes (`CREATED` = 201, `NO_CONTENT` = 204, `NOT_FOUND` = 404, `CONFLICT` = 409).
 - `ResponseEntity<T>` (`org.springframework.http.ResponseEntity`): Represents a full HTTP response (status code + headers + body), used in `GlobalExceptionHandler` to set dynamic error status codes.
-- `Logger` / `LoggerFactory` (`org.slf4j.*`): SLF4J logging facade used in `GlobalExceptionHandler` to log server-side `500` errors cleanly.
+- `Logger` / `LoggerFactory` (`org.slf4j.*`): SLF4J logging facade used in `TaskService` (`log.info(...)`) and `GlobalExceptionHandler` (`log.error(..., ex)`).
 
 ### Spring Web MVC (`org.springframework.web.*`)
 - `@RestController` (`@Controller` + `@ResponseBody`): Marks a web controller whose return values are automatically serialized to JSON (not HTML templates).
