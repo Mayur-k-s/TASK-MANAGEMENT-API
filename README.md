@@ -19,6 +19,7 @@ For a deep dive into execution traces, dependency injection, and Spring Boot con
 - Programmatic JSON task export via `TaskExportService` with checked `TaskExportException`
 - Centralized JSON error responses (`400`, `404`, `405`, `409`, `415`, `500`)
 - Interactive **Swagger UI** and OpenAPI 3.1 docs (`springdoc-openapi-starter-webmvc-ui`)
+- **Automated test suite** (`159` JUnit test executions across `116` test methods: `84` unit, `67` slice, `8` integration) enforced at **100% line & branch coverage** via JaCoCo `0.8.16`
 - Comprehensive **Postman collection** (`140` requests covering main flows, edge cases, `PATCH`, `dueDate`, `priority`, errors, and cleanup)
 
 ## Technology
@@ -34,7 +35,7 @@ For a deep dive into execution traces, dependency injection, and Spring Boot con
 | JSON | Jackson 3 (`tools.jackson`) |
 | API Docs | SpringDoc OpenAPI / Swagger UI (`3.2.1`) |
 | Build | Maven / Maven Wrapper (`mvnw`) |
-| Test Tooling | Spring Boot Test (`pom.xml`), Postman Collection (`140` requests) |
+| Test Tooling | JUnit 5, Mockito, MockMvc, H2, JaCoCo `0.8.16` (`159` test executions / `116` test methods), Postman Collection (`140` requests) |
 
 ## Getting Started
 
@@ -141,7 +142,11 @@ Compile check:
 ./mvnw -q compile
 ```
 
-*(Note: `spring-boot-starter-test` is declared in `pom.xml`, while end-to-end API verification is provided via the Postman collection rather than JUnit classes in `src/test/`.)*
+Run tests and full coverage check (`mvn clean verify` uses H2 in-memory with no MySQL or `.env` needed; see [Testing](#testing) below):
+
+```bash
+./mvnw clean verify
+```
 
 ## Database Schema & Production Note
 
@@ -206,6 +211,17 @@ task-management-api/
     │   └── service/             # UserService, TaskService, TaskExportService
     └── resources/
         └── application.properties
+src/test/
+├── java/com/taskmanager/
+│   ├── TaskManagementIntegrationTest.java  # @Tag("integration")
+│   ├── controller/                         # @Tag("slice") @WebMvcTest tests
+│   ├── exception/                          # @Tag("unit") GlobalExceptionHandlerTest
+│   ├── mapper/                             # @Tag("unit") mapper tests
+│   ├── repository/                         # @Tag("slice") @DataJpaTest tests
+│   ├── service/                            # @Tag("unit") Mockito service & export tests
+│   └── testsupport/                        # Shared immutable test fixtures & fixed clock
+└── resources/
+    └── application-test.properties         # H2 in-memory MySQL mode (@ActiveProfiles("test"))
 ```
 
 ## API Overview
@@ -412,6 +428,75 @@ The collection contains **140 requests** across 4 folders:
 - **2. Tasks - Main & Edge Cases** (40 requests): omitted/null status & priority defaults, explicit statuses & boundaries, filter by status/user/priority/overdue/empty/unknown user, `dueDate` rules, `priority` & `dueDate` sorting, combined filters, `PUT`/`PATCH` updates.
 - **3. Error & Validation Cases** (65 requests): `400` validation, boundary overflows, malformed/empty JSON, invalid dates/enums/`sort`, `{}` `PATCH` bodies, `405` unsupported methods, `415` `text/plain`, `404` missing resources/routes, `409` duplicate email & delete-user-with-tasks conflict.
 - **4. Cleanup & Verification** (19 requests): deletes all test tasks before their owners and verifies `404` afterward.
+
+## Testing
+
+The project has **159 automated JUnit test executions** across **116 test methods** in **11 test classes** (plus [TestFixtures.java](src/test/java/com/taskmanager/testsupport/TestFixtures.java) shared helpers) organized by the testing pyramid using JUnit `@Tag`:
+
+- **Unit tests (`@Tag("unit")`):** **84** executions across **60** test methods (6 files)
+- **Slice tests (`@Tag("slice")`):** **67** executions across **50** test methods (4 files: `58` WebMvc executions across `41` methods + `9` DataJpa executions/methods)
+- **Integration tests (`@Tag("integration")`):** **8** executions across **6** test methods (1 file)
+- **Total automated tests:** **159** executions across **116** test methods (`100.0%` line, `100.0%` branch, and `100.0%` method coverage across `29` classes; `350/350` lines, `104/104` branches, `120/120` methods)
+
+### Test Count Breakdown by File
+
+| Test File | Type / Tag | Methods (Executions) | What It Covers |
+|---|---|---:|---|
+| `src/test/java/com/taskmanager/service/UserServiceTest.java` | Unit (`@Tag("unit")`, Mockito) | 17 (17) | User CRUD, partial `PATCH`, case-insensitive email conflicts, delete-with-tasks conflict, `never().save` checks |
+| `src/test/java/com/taskmanager/service/TaskServiceTest.java` | Unit (`@Tag("unit")`, Mockito) | 20 (27) | Task CRUD, parameterized search/sort validation, fixed-`Clock` due-date boundaries, preserving past dates on `PUT`/`PATCH`, `PATCH` fields |
+| `src/test/java/com/taskmanager/mapper/TaskMapperTest.java` | Unit (`@Tag("unit")`, plain JUnit) | 8 (13) | `TODO`/`MEDIUM` defaults, `PUT`/`PATCH` mapping, legacy null-priority fallback, parameterized fixed-`Clock` `overdue` boundaries |
+| `src/test/java/com/taskmanager/mapper/UserMapperTest.java` | Unit (`@Tag("unit")`, plain JUnit) | 4 (5) | Whitespace trimming on create/update/parameterized `PATCH`, DTO conversions |
+| `src/test/java/com/taskmanager/service/TaskExportServiceTest.java` | Unit (`@Tag("unit")`, Mockito + `@TempDir`) | 3 (3) | JSON file export (`dueDate`, `priority`, `overdue`), `IOException`/root-path failures throwing `TaskExportException` |
+| `src/test/java/com/taskmanager/exception/GlobalExceptionHandlerTest.java` | Unit (`@Tag("unit")`, plain JUnit) | 8 (19) | Direct parameterized & focused checks of every `@ExceptionHandler`, validation error merging, date/enum unreadable messages, `409` DB conflict, `500` catch-all |
+| `src/test/java/com/taskmanager/controller/UserControllerWebMvcTest.java` | Slice (`@Tag("slice")`, `@WebMvcTest`) | 21 (31) | All `/api/users` endpoints (`200`/`201`/`204`), name/email length boundaries & rules, ID `0`/`-1`/`> Long.MAX_VALUE`, empty/`{}`/extra-fields JSON, `404`/`405`/`409`/`415` |
+| `src/test/java/com/taskmanager/controller/TaskControllerWebMvcTest.java` | Slice (`@Tag("slice")`, `@WebMvcTest`) | 20 (27) | All `/api/tasks` endpoints (`200`/`201`/`204`), title/description length boundaries, ID `0`/`-1`/`> Long.MAX_VALUE`, query filters/sort forwarding, empty/`{}`/extra-fields JSON, `400`/`404`/`405`/`415` |
+| `src/test/java/com/taskmanager/repository/UserRepositoryDataJpaTest.java` | Slice (`@Tag("slice")`, `@DataJpaTest`) | 3 (3) | Generated IDs, `findByEmailIgnoreCase`, exact & H2 vs MySQL case unique email constraint checks |
+| `src/test/java/com/taskmanager/repository/TaskRepositoryDataJpaTest.java` | Slice (`@Tag("slice")`, `@DataJpaTest`) | 6 (6) | `existsByUserId`, owner FK enforcement, all filter/count specs, `priority`/`dueDate` DB sorting, single-query `@EntityGraph` owner fetch |
+| `src/test/java/com/taskmanager/TaskManagementIntegrationTest.java` | Integration (`@Tag("integration")`, `@SpringBootTest`) | 6 (8) | Full HTTP CRUD + search/sort + conflicts, fixed-`Clock` due-date/`overdue` lifecycle + `TaskExportService`, delete twice `404`, update after delete `404`, `POST`/`PUT`/`PATCH` case email `409`, re-create after delete `201` |
+| **Total** | **3 layers (`11` test classes)** | **116 (159)** | **84 unit + 67 slice + 8 integration executions** |
+
+### Layer Overview
+
+| Layer / Tag | Package(s) | What It Covers |
+|---|---|---|
+| `@Tag("unit")` | `service/`, `mapper/`, `exception/` | Fast isolated JUnit 5 + Mockito tests (`UserServiceTest`, `TaskServiceTest`, `TaskExportServiceTest`) and plain JUnit tests (`UserMapperTest`, `TaskMapperTest`, `GlobalExceptionHandlerTest`) using a fixed `Clock`. |
+| `@Tag("slice")` | `controller/`, `repository/` | `@WebMvcTest` HTTP/validation/error slices (`UserControllerWebMvcTest`, `TaskControllerWebMvcTest`) with `@MockitoBean`, and `@DataJpaTest` repository slices (`UserRepositoryDataJpaTest`, `TaskRepositoryDataJpaTest`) against H2 in MySQL mode. |
+| `@Tag("integration")` | `com.taskmanager` (`*IntegrationTest`) | `@SpringBootTest` + `@AutoConfigureMockMvc` end-to-end HTTP flows against H2 (`TaskManagementIntegrationTest`) with a fixed `Clock` test configuration and no MySQL or `.env` required. |
+
+### Naming Convention & Rules
+- Test methods use `should<ExpectedBehavior>_when<Condition>` (for example `shouldThrowNotFound_whenGetByIdMissing`).
+- Every test follows **Arrange / Act / Assert**, focuses on a single behavior with meaningful assertions, and creates fresh objects in `@BeforeEach` (no shared mutable state and no `data/` or `logs/` output).
+
+### Running Tests
+
+```bash
+mvn test
+mvn verify
+mvn clean verify
+mvn test -Dtest=TaskServiceTest
+mvn test -Dgroups=unit
+```
+
+*(Java 27 note: `pom.xml` configures `maven-surefire-plugin` with `@{argLine} -javaagent:...mockito-core-...jar` so Mockito works without dynamic self-attachment while keeping the JaCoCo agent intact.)*
+
+### Reading the JaCoCo Coverage Report
+1. Run `mvn test` or `mvn clean verify`.
+2. Open `target/site/jacoco/index.html` in a browser.
+3. Metric meanings:
+   - **Line coverage:** percentage of executable source lines executed.
+   - **Branch coverage:** percentage of decision outcomes (`if`/`else`, ternaries, `&&`/`||`, `switch`) taken in both directions.
+   - **Method coverage:** percentage of methods entered.
+   - **Colors:** **Green** = fully covered, **Yellow** = partially covered (some branches missed), **Red** = missed/uncovered.
+
+### Coverage Gate, Exclusions & Quality Note
+- **Minimum requirement:** `mvn verify` enforces **100% LINE coverage and 100% BRANCH coverage** (`COVEREDRATIO >= 1.00` at `BUNDLE` level) and fails the build if either drops below 100%.
+- **Exclusions:**
+  - `com/taskmanager/TaskManagerApplication.class`: application `main()` entry-point and pure `@Bean Clock` wiring with no business logic.
+- **Coverage is not quality:** 100% coverage proves lines and branches ran, not that assertions verify behavior. Always write explicit assertions for status codes, JSON fields, exception types/messages, and repository interactions.
+
+### Adding a New Test & Database Note
+- Pick the matching layer (`unit`, `slice`, or `integration`), tag the class with `@Tag(...)`, use helpers from `src/test/java/com/taskmanager/testsupport/TestFixtures.java`, activate `@ActiveProfiles("test")` for any Spring test, and verify with `mvn clean verify`.
+- Tests run against **H2 in MySQL mode** (`src/test/resources/application-test.properties`) for speed and zero external setup. H2 can behave slightly differently from real MySQL 8/9 (for example DDL/collation/function quirks); using **Testcontainers** with a real MySQL container is a natural future improvement.
 
 ## Architecture & Design Decisions
 

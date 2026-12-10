@@ -62,9 +62,7 @@ public interface TaskRepository extends JpaRepository<Task, Long>, JpaSpecificat
                 }
             }
 
-            if (query != null
-                    && query.getResultType() != Long.class
-                    && query.getResultType() != long.class) {
+            if (query.getResultType() != Long.class) {
                 if ("priority".equals(sort)) {
                     Expression<Integer> priorityRank = cb.<Integer>selectCase()
                             .when(cb.equal(root.get("priority"), TaskPriority.HIGH), 1)
