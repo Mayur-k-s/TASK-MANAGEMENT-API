@@ -3,7 +3,6 @@ package com.taskmanager.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -325,7 +324,7 @@ class TaskServiceTest {
     @Test
     void shouldThrowNotFound_whenPatchTaskOwnerMissing() {
         PatchTaskRequest req = TestFixtures.patchTaskRequest(null, null, null, 999L, null, null);
-        lenient().when(tasks.findById(10L)).thenReturn(Optional.of(sampleTask));
+        when(tasks.findById(10L)).thenReturn(Optional.of(sampleTask));
         when(users.findById(999L)).thenReturn(Optional.empty());
 
         ResourceNotFoundException ex = assertThrows(ResourceNotFoundException.class, () -> service.patch(10L, req));

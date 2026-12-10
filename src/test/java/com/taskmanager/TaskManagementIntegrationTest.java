@@ -1,9 +1,7 @@
 package com.taskmanager;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -18,16 +16,12 @@ import com.taskmanager.model.TaskStatus;
 import com.taskmanager.model.User;
 import com.taskmanager.repository.TaskRepository;
 import com.taskmanager.repository.UserRepository;
-import com.taskmanager.service.TaskExportService;
 import com.taskmanager.testsupport.TestFixtures;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Clock;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -64,9 +58,6 @@ class TaskManagementIntegrationTest {
 
     @Autowired
     private TaskRepository tasks;
-
-    @Autowired
-    private TaskExportService exportService;
 
     @Autowired
     private JsonMapper jsonMapper;
@@ -147,7 +138,7 @@ class TaskManagementIntegrationTest {
     }
 
     @Test
-    void shouldEnforceDueDateRulesAndOverdueQueries_whenClockFixed(@TempDir Path tempDir) throws Exception {
+    void shouldEnforceDueDateRulesAndOverdueQueries_whenClockFixed() throws Exception {
         long aliceId = createUserViaHttp("Alice", "alice@example.com");
 
         mockMvc.perform(post("/api/tasks")
@@ -195,12 +186,6 @@ class TaskManagementIntegrationTest {
         mockMvc.perform(get("/api/tasks").param("overdue", "true"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(0));
-
-        Path exportPath = tempDir.resolve("integration-tasks.json");
-        exportService.exportJsonTo(exportPath);
-        String json = Files.readString(exportPath);
-        assertTrue(json.contains("Moved to Done"));
-        assertFalse(json.isBlank());
     }
 
     @Test

@@ -3,7 +3,6 @@ package com.taskmanager.exception;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-import com.taskmanager.exception.checked.TaskExportException;
 import com.taskmanager.exception.unchecked.ApiException;
 import com.taskmanager.exception.unchecked.BadRequestException;
 import com.taskmanager.exception.unchecked.EmailConflictException;
@@ -11,7 +10,6 @@ import com.taskmanager.exception.unchecked.ResourceNotFoundException;
 import com.taskmanager.exception.unchecked.UserTaskConflictException;
 import com.taskmanager.model.TaskPriority;
 import com.taskmanager.model.TaskStatus;
-import java.io.IOException;
 import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.util.Map;
@@ -161,15 +159,6 @@ class GlobalExceptionHandlerTest {
 
         assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
         assertEquals(Map.of("status", 409, "message", "Request conflicts with existing data"), response.getBody());
-    }
-
-    @Test
-    void shouldReturn500_whenTaskExportFails() {
-        ResponseEntity<Map<String, Object>> response = handler.handleTaskExport(
-                new TaskExportException("Could not export tasks to /tmp/out.json", new IOException("disk full")));
-
-        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
-        assertEquals(Map.of("status", 500, "message", "Could not export tasks to /tmp/out.json"), response.getBody());
     }
 
     @ParameterizedTest(name = "ErrorResponse status={1}")

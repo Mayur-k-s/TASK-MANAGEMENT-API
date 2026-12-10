@@ -151,11 +151,6 @@ class TaskRepositoryDataJpaTest {
 
             assertEquals(5, ownerEmails.size());
             assertEquals(1L, stats.getPrepareStatementCount());
-
-            stats.clear();
-            List<Task> allFetched = tasks.findAll();
-            assertEquals(5, allFetched.stream().map(t -> t.getUser().getName()).toList().size());
-            assertEquals(1L, stats.getPrepareStatementCount());
         } finally {
             stats.setStatisticsEnabled(previous);
         }

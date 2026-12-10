@@ -20,10 +20,6 @@ public interface TaskRepository extends JpaRepository<Task, Long>, JpaSpecificat
 
     @Override
     @EntityGraph(attributePaths = "user")
-    List<Task> findAll();
-
-    @Override
-    @EntityGraph(attributePaths = "user")
     List<Task> findAll(Specification<Task> spec);
 
     @Override

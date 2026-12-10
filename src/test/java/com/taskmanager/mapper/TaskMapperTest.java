@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import com.taskmanager.dto.request.CreateTaskRequest;
-import com.taskmanager.dto.request.PatchTaskRequest;
 import com.taskmanager.dto.request.UpdateTaskRequest;
 import com.taskmanager.dto.response.CreateTaskResponse;
 import com.taskmanager.dto.response.TaskResponse;

@@ -1,6 +1,5 @@
 package com.taskmanager.exception;
 
-import com.taskmanager.exception.checked.TaskExportException;
 import com.taskmanager.exception.unchecked.ApiException;
 import com.taskmanager.model.TaskPriority;
 import com.taskmanager.model.TaskStatus;
@@ -91,15 +90,6 @@ public class GlobalExceptionHandler {
         log.warn("Data integrity violation", ex);
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(Map.of("status", 409, "message", "Request conflicts with existing data"));
-    }
-
-    /** Task export failures are handled explicitly before the catch-all. */
-    @ExceptionHandler(TaskExportException.class)
-    public ResponseEntity<Map<String, Object>> handleTaskExport(TaskExportException ex) {
-        log.error("Task export failed", ex);
-        return ResponseEntity.status(500).body(Map.of(
-                "status", 500,
-                "message", ex.getMessage()));
     }
 
     /** Catch-all. Spring's own errors (unknown URL, wrong method) keep their status; anything else is a 500. */
