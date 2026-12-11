@@ -260,7 +260,7 @@ PORT=9090 ./mvnw spring-boot:run
 
 ```bash
 ./mvnw clean package
-java -jar target/task-management-api-0.1.3-SNAPSHOT.jar
+java -jar target/task-management-api-0.1.4-SNAPSHOT.jar
 ```
 
 Compile check:
