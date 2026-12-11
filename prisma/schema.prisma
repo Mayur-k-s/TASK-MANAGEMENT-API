@@ -1,0 +1,43 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("PRISMA_DATABASE_URL")
+}
+
+model User {
+  id    BigInt @id @default(autoincrement())
+  email String @unique(map: "UK6dotkott2kjsp8vw4d0m25fb7") @db.VarChar(254)
+  name  String @db.VarChar(100)
+  tasks Task[]
+
+  @@map("users")
+}
+
+model Task {
+  id          BigInt         @id @default(autoincrement())
+  description String?        @db.VarChar(500)
+  dueDate     DateTime?      @map("due_date") @db.Date
+  priority    tasks_priority
+  status      tasks_status
+  title       String         @db.VarChar(100)
+  userId      BigInt         @map("user_id")
+  user        User           @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "FK6s1ob9k4ihi75xbxe2w0ylsdh")
+
+  @@index([userId], map: "FK6s1ob9k4ihi75xbxe2w0ylsdh")
+  @@map("tasks")
+}
+
+enum tasks_priority {
+  HIGH
+  LOW
+  MEDIUM
+}
+
+enum tasks_status {
+  DONE
+  IN_PROGRESS
+  TODO
+}

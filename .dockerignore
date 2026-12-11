@@ -10,6 +10,8 @@ logs
 .env
 docs
 postman
+prisma
+node_modules
 *.md
 
 docs
