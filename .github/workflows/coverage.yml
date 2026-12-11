@@ -16,7 +16,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '27'      # keep this the same as java.version in pom.xml
+          java-version: '21'      # keep this the same as java.version in pom.xml
           cache: maven
 
       - name: Build, test and check coverage

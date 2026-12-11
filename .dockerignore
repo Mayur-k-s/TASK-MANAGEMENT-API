@@ -1,0 +1,17 @@
+.git
+.github
+.idea
+.vscode
+.DS_Store
+**/.DS_Store
+target
+logs
+*.log
+.env
+docs
+postman
+*.md
+
+docs
+postman
+*.md
