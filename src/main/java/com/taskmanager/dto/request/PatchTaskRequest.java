@@ -21,5 +21,5 @@ public record PatchTaskRequest(
         @JsonFormat(pattern = "yyyy-MM-dd")
         LocalDate dueDate,
 
-        TaskPriority priority) {
+        TaskPriority priority) implements PatchRequest {
 }

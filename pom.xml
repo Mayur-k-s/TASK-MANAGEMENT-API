@@ -13,7 +13,7 @@
 
     <groupId>com</groupId>
     <artifactId>task-management-api</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>0.1.2-SNAPSHOT</version>
     <name>task-management-api</name>
     <description>Mini Project 1: Task Management REST API (MySQL + Spring Data JPA)</description>
 

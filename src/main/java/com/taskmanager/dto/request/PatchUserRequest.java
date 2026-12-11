@@ -12,5 +12,5 @@ public record PatchUserRequest(
         @Email(message = "email is not valid")
         @Pattern(regexp = ".*\\S.*", message = "email is not valid")
         @Size(max = 254, message = "email must be at most 254 characters")
-        String email) {
+        String email) implements PatchRequest {
 }

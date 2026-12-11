@@ -1,8 +1,7 @@
 package com.taskmanager.exception;
 
 import com.taskmanager.exception.unchecked.ApiException;
-import com.taskmanager.model.TaskPriority;
-import com.taskmanager.model.TaskStatus;
+import com.taskmanager.model.EnumLabel;
 import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.util.Arrays;
@@ -26,6 +25,10 @@ import tools.jackson.databind.exc.InvalidFormatException;
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+    private static final String DATE_FORMAT_MESSAGE =
+            "Invalid date format. Expected yyyy-MM-dd (e.g. 2026-12-20)";
+    private static final Map<Class<?>, String> SCALAR_FORMAT_HINTS = Map.of(
+            LocalDate.class, DATE_FORMAT_MESSAGE);
 
     /** API exceptions include not-found and domain conflict conditions, plus the base API error. */
     @ExceptionHandler(ApiException.class)
@@ -47,30 +50,25 @@ public class GlobalExceptionHandler {
     /** Malformed JSON, missing body, invalid date, or bad enum value such as "status": "FINISHED". */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<Map<String, Object>> handleUnreadable(HttpMessageNotReadableException ex) {
-        if (ex.getCause() instanceof InvalidFormatException ife) {
-            if (ife.getTargetType() == LocalDate.class) {
-                return ResponseEntity.badRequest().body(Map.of("status", 400,
-                        "message", "Invalid date format. Expected yyyy-MM-dd (e.g. 2026-12-20)"));
+        return ResponseEntity.badRequest()
+                .body(Map.of("status", 400, "message", resolveUnreadableMessage(ex)));
+    }
+
+    private static String resolveUnreadableMessage(HttpMessageNotReadableException ex) {
+        if (ex.getCause() instanceof InvalidFormatException ife && ife.getTargetType() != null) {
+            Class<?> targetType = ife.getTargetType();
+            if (targetType.isEnum()) {
+                return enumErrorMessage(targetType);
             }
-            if (ife.getTargetType() == TaskStatus.class) {
-                return ResponseEntity.badRequest().body(Map.of("status", 400,
-                        "message", "Invalid status value. Valid statuses: "
-                                + Arrays.toString(TaskStatus.values())));
-            }
-            if (ife.getTargetType() == TaskPriority.class) {
-                return ResponseEntity.badRequest().body(Map.of("status", 400,
-                        "message", "Invalid priority value. Valid priorities: "
-                                + Arrays.toString(TaskPriority.values())));
+            String hint = SCALAR_FORMAT_HINTS.get(targetType);
+            if (hint != null) {
+                return hint;
             }
         }
         if (ex.getMostSpecificCause() instanceof DateTimeException) {
-            return ResponseEntity.badRequest().body(Map.of("status", 400,
-                    "message", "Invalid date format. Expected yyyy-MM-dd (e.g. 2026-12-20)"));
+            return DATE_FORMAT_MESSAGE;
         }
-        return ResponseEntity.badRequest().body(Map.of("status", 400,
-                "message", "Request body is missing, not valid JSON, or has a bad value. Valid statuses: "
-                        + Arrays.toString(TaskStatus.values())
-                        + ". Valid priorities: " + Arrays.toString(TaskPriority.values())));
+        return "Request body is missing or not valid JSON";
     }
 
     /** Bad query or path value, e.g. /api/tasks?status=FINISHED, ?priority=URGENT, or /api/tasks/abc. */
@@ -103,5 +101,14 @@ public class GlobalExceptionHandler {
         log.error("Unexpected error", ex);
         return ResponseEntity.status(500)
                 .body(Map.of("status", 500, "message", "Something went wrong on the server"));
+    }
+
+    private static String enumErrorMessage(Class<?> enumType) {
+        EnumLabel label = enumType.getAnnotation(EnumLabel.class);
+        String values = Arrays.toString(enumType.getEnumConstants());
+        if (label != null) {
+            return "Invalid " + label.singular() + " value. Valid " + label.plural() + ": " + values;
+        }
+        return "Invalid value. Valid values: " + values;
     }
 }

@@ -5,22 +5,16 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 import com.taskmanager.dto.request.CreateTaskRequest;
 import com.taskmanager.dto.request.UpdateTaskRequest;
-import com.taskmanager.dto.response.CreateTaskResponse;
 import com.taskmanager.dto.response.TaskResponse;
 import com.taskmanager.model.Task;
 import com.taskmanager.model.TaskPriority;
 import com.taskmanager.model.TaskStatus;
 import com.taskmanager.model.User;
 import com.taskmanager.testsupport.TestFixtures;
-import java.time.LocalDate;
 import java.util.List;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
 
 @Tag("unit")
 class TaskMapperTest {
@@ -31,7 +25,7 @@ class TaskMapperTest {
 
     @BeforeEach
     void setUp() {
-        mapper = new TaskMapper(TestFixtures.FIXED_CLOCK);
+        mapper = new TaskMapper();
         alice = TestFixtures.userWithId(1L, "Alice", "alice@example.com");
         bob = TestFixtures.userWithId(2L, "Bob", "bob@example.com");
     }
@@ -122,39 +116,17 @@ class TaskMapperTest {
         assertEquals(TaskPriority.MEDIUM, legacyLike.getPriority());
     }
 
-    @ParameterizedTest(name = "status={0}, dueDate={1} -> overdue={2}")
-    @MethodSource("overdueBoundaryCases")
-    void shouldComputeOverdueAccurately_whenCheckingDueDateAndStatusBoundaries(
-            TaskStatus status, LocalDate dueDate, boolean expectedOverdue) {
-        Task candidate = TestFixtures.taskWithId(1L, "Task", null, status, alice, dueDate, TaskPriority.MEDIUM);
-
-        assertEquals(expectedOverdue, mapper.isOverdue(candidate));
-    }
-
-    static Stream<Arguments> overdueBoundaryCases() {
-        return Stream.of(
-                Arguments.of(TaskStatus.TODO, TestFixtures.YESTERDAY, true),
-                Arguments.of(TaskStatus.IN_PROGRESS, TestFixtures.YESTERDAY, true),
-                Arguments.of(TaskStatus.DONE, TestFixtures.YESTERDAY, false),
-                Arguments.of(TaskStatus.TODO, TestFixtures.TODAY, false),
-                Arguments.of(TaskStatus.TODO, TestFixtures.TOMORROW, false),
-                Arguments.of(TaskStatus.TODO, null, false)
-        );
-    }
-
     @Test
-    void shouldMapEntitiesToCreateAndReadResponses() {
+    void shouldMapEntitiesToReadResponses() {
         Task overdueTask = TestFixtures.taskWithId(
                 9L, "Overdue", "Pay bill", TaskStatus.TODO, alice, TestFixtures.YESTERDAY, null);
 
-        CreateTaskResponse created = mapper.toCreateResponse(overdueTask);
-        List<TaskResponse> responses = mapper.toResponseList(List.of(overdueTask));
+        TaskResponse single = mapper.toResponse(overdueTask, TestFixtures.TODAY);
+        List<TaskResponse> responses = mapper.toResponseList(List.of(overdueTask), TestFixtures.TODAY);
 
-        assertEquals(new CreateTaskResponse(
-                9L, "Overdue", "Pay bill", TaskStatus.TODO, 1L, TestFixtures.YESTERDAY, TaskPriority.MEDIUM, true),
-                created);
-        assertEquals(List.of(new TaskResponse(
-                9L, "Overdue", "Pay bill", TaskStatus.TODO, 1L, TestFixtures.YESTERDAY, TaskPriority.MEDIUM, true)),
-                responses);
+        TaskResponse expected = new TaskResponse(
+                9L, "Overdue", "Pay bill", TaskStatus.TODO, 1L, TestFixtures.YESTERDAY, TaskPriority.MEDIUM, true);
+        assertEquals(expected, single);
+        assertEquals(List.of(expected), responses);
     }
 }
