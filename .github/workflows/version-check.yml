@@ -1,0 +1,69 @@
+name: Version Check
+
+# Ensures every pull request targeting main bumps the project's <version> in pom.xml.
+# Checks: valid MAJOR.MINOR.PATCH(-SNAPSHOT) format, not unchanged, and not lower than base branch.
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # fetch base branch history so origin/<base_ref>:pom.xml is available
+
+      - name: Check project version bump
+        env:
+          # passed through an env variable, never pasted directly into the script
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+
+          read_version() {
+            python3 -c '
+          import sys, xml.etree.ElementTree as ET
+          ns = {"m": "http://maven.apache.org/POM/4.0.0"}
+          root = ET.fromstring(sys.stdin.read())
+          version = root.findtext("m:version", namespaces=ns)
+          if not version or not version.strip():
+              sys.exit(1)
+          print(version.strip())
+          '
+          }
+
+          NEW=$(read_version < pom.xml) || {
+            echo "::error::Could not read project <version> from PR pom.xml"
+            exit 1
+          }
+
+          BASE_POM=$(git show "origin/${BASE_REF}:pom.xml") || {
+            echo "::error::Could not read pom.xml from origin/${BASE_REF}"
+            exit 1
+          }
+
+          OLD=$(printf '%s' "$BASE_POM" | read_version) || {
+            echo "::error::Could not read project <version> from origin/${BASE_REF}:pom.xml"
+            exit 1
+          }
+
+          if [[ ! "$NEW" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-SNAPSHOT)?$ ]]; then
+            echo "::error::Invalid project version \"$NEW\". Expected MAJOR.MINOR.PATCH or MAJOR.MINOR.PATCH-SNAPSHOT"
+            exit 1
+          fi
+
+          if [ "$NEW" = "$OLD" ]; then
+            echo "::error::Project version in pom.xml is unchanged (\"$NEW\"). Bump <version> above \"$OLD\""
+            exit 1
+          fi
+
+          OLD_BASE="${OLD%-SNAPSHOT}"
+          NEW_BASE="${NEW%-SNAPSHOT}"
+          LOWEST=$(printf '%s\n%s\n' "$OLD_BASE" "$NEW_BASE" | sort -V | head -n1)
+          if [ "$LOWEST" != "$OLD_BASE" ] || { [ "$NEW_BASE" = "$OLD_BASE" ] && [[ "$NEW" == *-SNAPSHOT ]]; }; then
+            echo "::error::New version \"$NEW\" is lower than base branch version \"$OLD\""
+            exit 1
+          fi
+
+          echo "Version bumped: $OLD -> $NEW"
