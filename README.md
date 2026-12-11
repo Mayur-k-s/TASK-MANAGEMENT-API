@@ -16,16 +16,18 @@ For a deep dive into execution traces, dependency injection, and Spring Boot con
 - Service-level case-insensitive duplicate-email protection, user-task delete conflict protection, and database unique/foreign-key constraint handling (`409 Conflict`)
 - Automatic whitespace trimming on user names
 - MySQL persistence via Spring Data JPA + HikariCP connection pooling
-- Centralized JSON error responses (`400`, `404`, `405`, `409`, `415`, `500`)
-- Interactive **Swagger UI** and OpenAPI 3.1 docs (`springdoc-openapi-starter-webmvc-ui`)
-- **Automated test suite** (`135` JUnit test executions across `110` test methods: `90` unit, `37` slice, `8` integration) enforced at **100% line & branch coverage** via JaCoCo `0.8.16`
+- Centralized JSON error responses (`400`, `404`, `405`, `409`, `415`, `500`, `503`)
+- Database-backed readiness endpoint (`GET /health`) and externalized CORS (`CORS_ALLOWED_ORIGINS`)
+- Multi-stage Java 21 Docker build ([Dockerfile](Dockerfile)) and Render Blueprint ([render.yaml](render.yaml)) with `prod` profile (`application-prod.properties`)
+- Interactive **Swagger UI** and OpenAPI 3.1 docs (`springdoc-openapi-starter-webmvc-ui`, enabled locally)
+- **Automated test suite** (`146` JUnit test executions across `120` test methods: `97` unit, `40` slice, `9` integration) enforced at **100% line & branch coverage** via JaCoCo `0.8.16`
 - Comprehensive **Postman collection** (`140` requests covering main flows, edge cases, `PATCH`, `dueDate`, `priority`, errors, and cleanup)
 
 ## Technology
 
 | Component | Technology |
 |---|---|
-| Language | Java 27 |
+| Language | Java 21 |
 | Framework | Spring Boot 4.1.2 |
 | Web / API | Spring MVC + Embedded Tomcat |
 | Persistence | Spring Data JPA + Hibernate + HikariCP |
@@ -34,13 +36,13 @@ For a deep dive into execution traces, dependency injection, and Spring Boot con
 | JSON | Jackson 3 (`tools.jackson`) |
 | API Docs | SpringDoc OpenAPI / Swagger UI (`3.2.1`) |
 | Build | Maven / Maven Wrapper (`mvnw`) |
-| Test Tooling | JUnit 5, Mockito, MockMvc, H2, JaCoCo `0.8.16` (`135` test executions / `110` test methods), Postman Collection (`140` requests) |
+| Test Tooling | JUnit 5, Mockito, MockMvc, H2, JaCoCo `0.8.16` (`146` test executions / `120` test methods), Postman Collection (`140` requests) |
 
 ## Getting Started
 
 ### Prerequisites
 
-- JDK 27
+- JDK 21 (or newer, compiled with `--release 21`)
 - MySQL 8.x (or newer, e.g. MySQL 9.x)
 
 ### 1. Install and start MySQL (macOS)
@@ -122,17 +124,17 @@ Without the Maven Wrapper:
 mvn spring-boot:run
 ```
 
-The API starts at `http://localhost:8080`. The application name and port can be configured in `src/main/resources/application.properties` or via environment variables (`SPRING_APPLICATION_NAME`, `SERVER_PORT`):
+The API starts at `http://localhost:8080` (`0.0.0.0`). The application name and port can be configured via environment variables (`SPRING_APPLICATION_NAME`, `PORT` or `SERVER_PORT`):
 
 ```bash
-SERVER_PORT=9090 ./mvnw spring-boot:run
+PORT=9090 ./mvnw spring-boot:run
 ```
 
 ### Build & Compile Check
 
 ```bash
 ./mvnw clean package
-java -jar target/task-management-api-0.1.1-SNAPSHOT.jar
+java -jar target/task-management-api-0.1.3-SNAPSHOT.jar
 ```
 
 Compile check:
@@ -187,6 +189,9 @@ Jakarta Bean Validation rules (`required`, `maxLength`, `format`, `pattern`) are
 ```text
 task-management-api/
 ├── pom.xml
+├── Dockerfile
+├── .dockerignore
+├── render.yaml
 ├── .env.example
 ├── README.md
 ├── MASTER_GUIDE.md
@@ -196,7 +201,8 @@ task-management-api/
 └── src/main/
     ├── java/com/taskmanager/
     │   ├── TaskManagerApplication.java
-    │   ├── controller/          # UserController, TaskController
+    │   ├── config/              # WebCorsConfig
+    │   ├── controller/          # UserController, TaskController, HealthController
     │   ├── dto/
     │   │   ├── request/         # PatchRequest & Create/Update/Patch request records
     │   │   └── response/        # CreateUserResponse, UserResponse, TaskResponse
@@ -206,11 +212,13 @@ task-management-api/
     │   ├── mapper/              # UserMapper, TaskMapper
     │   ├── model/               # User (@Entity), Task (@Entity), TaskStatus, TaskPriority, TaskSort, EnumLabel
     │   ├── repository/          # UserRepository, TaskRepository (+ Custom/Impl), TaskOwnershipQuery, TaskSpecifications, TaskSortStrategy impls
-    │   └── service/             # UserService, TaskService, UserLookup, TaskDueDateValidator
+    │   └── service/             # UserService, TaskService, UserLookup, TaskDueDateValidator, DatabaseHealthService
     └── resources/
-        └── application.properties
+        ├── application.properties
+        └── application-prod.properties
 src/test/
 ├── java/com/taskmanager/
+│   ├── config/                             # @Tag("unit") WebCorsConfigTest
 │   ├── controller/                         # @Tag("slice") @WebMvcTest tests
 │   ├── dto/request/                        # @Tag("unit") PatchRequestTest
 │   ├── exception/                          # @Tag("unit") GlobalExceptionHandlerTest
@@ -218,7 +226,7 @@ src/test/
 │   ├── mapper/                             # @Tag("unit") mapper tests
 │   ├── model/                              # @Tag("unit") TaskTest, TaskSortTest
 │   ├── repository/                         # @Tag("slice") @DataJpaTest & unit TaskRepositoryImplTest
-│   ├── service/                            # @Tag("unit") service, lookup & due-date validator tests
+│   ├── service/                            # @Tag("unit") service, health, lookup & due-date validator tests
 │   └── testsupport/                        # Shared immutable test fixtures & fixed clock
 └── resources/
     └── application-test.properties         # H2 in-memory MySQL mode (@ActiveProfiles("test"))
@@ -227,6 +235,12 @@ src/test/
 ## API Overview
 
 Base URL: `http://localhost:8080`
+
+### Health Check
+
+| Method | Endpoint | Success | Error | Response Body |
+|---|---|---|---|---|
+| `GET` | `/health` | `200 OK` | `503 Service Unavailable` | `{"status":"UP","database":"UP"}` / `{"status":"DOWN","database":"DOWN"}` |
 
 ### Users
 
@@ -431,12 +445,12 @@ The collection contains **140 requests** across 4 folders:
 
 ## Testing
 
-The project has **135 automated JUnit test executions** across **110 test methods** in **16 test classes** (plus [TestFixtures.java](src/test/java/com/taskmanager/testsupport/TestFixtures.java) shared helpers) organized by the testing pyramid using JUnit `@Tag`:
+The project has **146 automated JUnit test executions** across **120 test methods** in **19 test classes** (plus [TestFixtures.java](src/test/java/com/taskmanager/testsupport/TestFixtures.java) shared helpers) organized by the testing pyramid using JUnit `@Tag`:
 
-- **Unit tests (`@Tag("unit")`):** **90** executions across **68** test methods (11 files)
-- **Slice tests (`@Tag("slice")`):** **37** executions across **36** test methods (4 files: `28` WebMvc executions across `27` methods + `9` DataJpa executions/methods)
-- **Integration tests (`@Tag("integration")`):** **8** executions across **6** test methods (1 file)
-- **Total automated tests:** **135** executions across **110** test methods (`100.0%` line, `100.0%` branch, and `100.0%` method coverage across `33` classes; `361/361` lines, `76/76` branches, `139/139` methods)
+- **Unit tests (`@Tag("unit")`):** **97** executions across **74** test methods (13 files)
+- **Slice tests (`@Tag("slice")`):** **40** executions across **39** test methods (5 files: `31` WebMvc executions across `30` methods + `9` DataJpa executions/methods)
+- **Integration tests (`@Tag("integration")`):** **9** executions across **7** test methods (1 file)
+- **Total automated tests:** **146** executions across **120** test methods (`100.0%` line, `100.0%` branch, and `100.0%` method coverage across `36` classes; `394/394` lines, `82/82` branches, `149/149` methods)
 
 ### Test Count Breakdown by File
 
@@ -446,26 +460,29 @@ The project has **135 automated JUnit test executions** across **110 test method
 | `src/test/java/com/taskmanager/service/TaskServiceTest.java` | Unit (`@Tag("unit")`, Mockito) | 20 (24) | Task CRUD, parameterized search/sort validation, fixed-`Clock` due-date checks, preserving past dates on `PUT`/`PATCH`, `PATCH` fields |
 | `src/test/java/com/taskmanager/service/UserLookupTest.java` | Unit (`@Tag("unit")`, Mockito) | 2 (2) | Shared user lookup and `404` missing-user exception (`UserLookup`) |
 | `src/test/java/com/taskmanager/service/TaskDueDateValidatorTest.java` | Unit (`@Tag("unit")`, plain JUnit) | 2 (5) | Parameterized fixed-`Clock` due-date validation (`validateNotPast`) |
+| `src/test/java/com/taskmanager/service/DatabaseHealthServiceTest.java` | Unit (`@Tag("unit")`, Mockito) | 3 (3) | JDBC `Connection.isValid` health check (`true`, `false`, `SQLException` -> `false`) |
+| `src/test/java/com/taskmanager/config/WebCorsConfigTest.java` | Unit (`@Tag("unit")`, Mockito) | 2 (2) | Externalized CORS origin normalization and blank-list skipping |
 | `src/test/java/com/taskmanager/dto/request/PatchRequestTest.java` | Unit (`@Tag("unit")`, JUnit + Mockito) | 3 (3) | Reflection `changedFields()`, `requireChangedFields()` empty-body `400` guard, accessor failure handling |
 | `src/test/java/com/taskmanager/model/TaskTest.java` | Unit (`@Tag("unit")`, plain JUnit) | 2 (5) | Parameterized `isOverdue(today)` boundaries and `effectivePriority()` fallback |
 | `src/test/java/com/taskmanager/model/TaskSortTest.java` | Unit (`@Tag("unit")`, plain JUnit) | 3 (4) | Query param parsing (`TaskSort.fromQueryParam`), null/empty handling, invalid sort error |
 | `src/test/java/com/taskmanager/mapper/TaskMapperTest.java` | Unit (`@Tag("unit")`, plain JUnit) | 7 (7) | `TODO`/`MEDIUM` defaults, `PUT`/`PATCH` mapping, legacy null-priority fallback, response list conversion |
 | `src/test/java/com/taskmanager/mapper/UserMapperTest.java` | Unit (`@Tag("unit")`, plain JUnit) | 4 (5) | Whitespace trimming on create/update/parameterized `PATCH`, DTO conversions |
 | `src/test/java/com/taskmanager/repository/TaskRepositoryImplTest.java` | Unit (`@Tag("unit")`, Mockito) | 1 (1) | Startup guard failing when a `TaskSortStrategy` is missing for a `TaskSort` value |
-| `src/test/java/com/taskmanager/exception/GlobalExceptionHandlerTest.java` | Unit (`@Tag("unit")`, plain JUnit) | 7 (17) | Direct checks of every `@ExceptionHandler`, validation error merging, date/enum/`EnumLabel` unreadable messages, type mismatch, `409` DB conflict, `500` catch-all |
+| `src/test/java/com/taskmanager/exception/GlobalExceptionHandlerTest.java` | Unit (`@Tag("unit")`, plain JUnit) | 8 (19) | Direct checks of every `@ExceptionHandler`, validation error merging, date/enum/`EnumLabel` unreadable messages, type mismatch, `409` DB conflict, `503` DB failure, `500` catch-all |
+| `src/test/java/com/taskmanager/controller/HealthControllerWebMvcTest.java` | Slice (`@Tag("slice")`, `@WebMvcTest`) | 2 (2) | `/health` endpoint (`200 UP` vs `503 DOWN`) |
 | `src/test/java/com/taskmanager/controller/UserControllerWebMvcTest.java` | Slice (`@Tag("slice")`, `@WebMvcTest`) | 14 (14) | All `/api/users` endpoints (`200`/`201`/`204`), `@Valid` errors, bad ID (`400`/`404`), malformed JSON (`400`), `405`, `409`, `415` |
-| `src/test/java/com/taskmanager/controller/TaskControllerWebMvcTest.java` | Slice (`@Tag("slice")`, `@WebMvcTest`) | 13 (14) | All `/api/tasks` endpoints (`200`/`201`/`204`), `@Valid` errors, invalid query/date/enum (`400`), bad ID (`400`/`404`), query forwarding |
+| `src/test/java/com/taskmanager/controller/TaskControllerWebMvcTest.java` | Slice (`@Tag("slice")`, `@WebMvcTest`) | 14 (15) | All `/api/tasks` endpoints (`200`/`201`/`204`), `@Valid` errors, invalid query/date/enum (`400`), bad ID (`400`/`404`), query forwarding, CORS preflight |
 | `src/test/java/com/taskmanager/repository/UserRepositoryDataJpaTest.java` | Slice (`@Tag("slice")`, `@DataJpaTest`) | 2 (2) | Generated IDs, `findByEmailIgnoreCase`, unique email constraint enforcement |
 | `src/test/java/com/taskmanager/repository/TaskRepositoryDataJpaTest.java` | Slice (`@Tag("slice")`, `@DataJpaTest`) | 7 (7) | `existsByUserId`, owner FK enforcement, filter/count specs, `priority`/`dueDate` DB sorting, single-query `JOIN FETCH` owner fetch, full `isOverdue` matrix parity |
-| `src/test/java/com/taskmanager/integration/TaskManagementIntegrationTest.java` | Integration (`@Tag("integration")`, `@SpringBootTest`) | 6 (8) | Full HTTP CRUD + search/sort + delete conflict lifecycle, fixed-`Clock` due-date & `overdue` lifecycle, delete twice `404`, update after delete `404`, `POST`/`PUT`/`PATCH` case email `409`, re-create after delete `201` |
-| **Total** | **3 layers (`16` test classes)** | **110 (135)** | **90 unit + 37 slice + 8 integration executions** |
+| `src/test/java/com/taskmanager/integration/TaskManagementIntegrationTest.java` | Integration (`@Tag("integration")`, `@SpringBootTest`) | 7 (9) | Full HTTP CRUD + search/sort + delete conflict lifecycle, fixed-`Clock` due-date & `overdue` lifecycle, delete twice `404`, update after delete `404`, `POST`/`PUT`/`PATCH` case email `409`, re-create after delete `201`, `/health` `UP` |
+| **Total** | **3 layers (`19` test classes)** | **120 (146)** | **97 unit + 40 slice + 9 integration executions** |
 
 ### Layer Overview
 
 | Layer / Tag | Package(s) | What It Covers |
 |---|---|---|
-| `@Tag("unit")` | `service/`, `mapper/`, `dto/`, `model/`, `repository/`, `exception/` | Fast isolated JUnit 5 + Mockito tests (`UserServiceTest`, `TaskServiceTest`, `UserLookupTest`, `TaskRepositoryImplTest`, `PatchRequestTest`) and plain JUnit tests (`TaskDueDateValidatorTest`, `UserMapperTest`, `TaskMapperTest`, `TaskTest`, `TaskSortTest`, `GlobalExceptionHandlerTest`) using a fixed `Clock`. |
-| `@Tag("slice")` | `controller/`, `repository/` | `@WebMvcTest` HTTP/validation/error slices (`UserControllerWebMvcTest`, `TaskControllerWebMvcTest`) with `@MockitoBean`, and `@DataJpaTest` repository slices (`UserRepositoryDataJpaTest`, `TaskRepositoryDataJpaTest`) against H2 in MySQL mode. |
+| `@Tag("unit")` | `config/`, `service/`, `mapper/`, `dto/`, `model/`, `repository/`, `exception/` | Fast isolated JUnit 5 + Mockito tests (`UserServiceTest`, `TaskServiceTest`, `UserLookupTest`, `DatabaseHealthServiceTest`, `WebCorsConfigTest`, `TaskRepositoryImplTest`, `PatchRequestTest`) and plain JUnit tests (`TaskDueDateValidatorTest`, `UserMapperTest`, `TaskMapperTest`, `TaskTest`, `TaskSortTest`, `GlobalExceptionHandlerTest`) using a fixed `Clock`. |
+| `@Tag("slice")` | `controller/`, `repository/` | `@WebMvcTest` HTTP/validation/CORS/error slices (`HealthControllerWebMvcTest`, `UserControllerWebMvcTest`, `TaskControllerWebMvcTest`) with `@MockitoBean`, and `@DataJpaTest` repository slices (`UserRepositoryDataJpaTest`, `TaskRepositoryDataJpaTest`) against H2 in MySQL mode. |
 | `@Tag("integration")` | `integration/` (`*IntegrationTest`) | `@SpringBootTest` + `@AutoConfigureMockMvc` end-to-end HTTP flows against H2 (`TaskManagementIntegrationTest`) with a fixed `Clock` test configuration and no MySQL or `.env` required. |
 
 ### Naming Convention & Rules
