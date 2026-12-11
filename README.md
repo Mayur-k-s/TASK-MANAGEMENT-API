@@ -212,6 +212,10 @@ cp .env.example .env
 DB_NAME=taskdb
 DB_USERNAME=taskuser
 DB_PASSWORD=change_me
+# Prisma Studio (optional; points to either local MySQL or Aiven cloud MySQL):
+# PRISMA_DATABASE_URL="mysql://taskuser:change_me@localhost:3306/taskdb"
+# Cloud Aiven example:
+# PRISMA_DATABASE_URL="mysql://avnadmin:change_me@your-host:18820/defaultdb?sslaccept=accept_invalid_certs"
 # PORT=8080
 # CORS_ALLOWED_ORIGINS=http://localhost:3000,http://localhost:8080
 ```
@@ -319,10 +323,45 @@ Hibernate creates and updates the `users` and `tasks` tables on startup (`spring
 
 This is convenient for local development, **not** recommended for production because `ddl-auto=update` cannot safely track renames, drops, rollback history, or data backfills. In production, set `spring.jpa.hibernate.ddl-auto=validate` (or `none`) and manage schema changes explicitly with versioned SQL migrations such as **Flyway** or **Liquibase**.
 
-### Tables
+### Tables & ER Diagram
+
+```mermaid
+erDiagram
+    users ||--o{ tasks : "owns (user_id)"
+    users {
+        BIGINT id PK "AUTO_INCREMENT"
+        VARCHAR name "VARCHAR(100), NOT NULL"
+        VARCHAR email UK "VARCHAR(254), NOT NULL, UNIQUE"
+    }
+    tasks {
+        BIGINT id PK "AUTO_INCREMENT"
+        VARCHAR title "VARCHAR(100), NOT NULL"
+        VARCHAR description "VARCHAR(500), NULL"
+        ENUM status "TODO | IN_PROGRESS | DONE"
+        BIGINT user_id FK "NOT NULL -> users.id"
+        DATE due_date "NULL"
+        ENUM priority "LOW | MEDIUM | HIGH"
+    }
+```
 
 - **`users`**: `id` (`BIGINT AUTO_INCREMENT PK`), `name` (`VARCHAR(100) NOT NULL`), `email` (`VARCHAR(254) NOT NULL UNIQUE`)
-- **`tasks`**: `id` (`BIGINT AUTO_INCREMENT PK`), `title` (`VARCHAR(100) NOT NULL`), `description` (`VARCHAR(500) NULL`), `status` (`ENUM/VARCHAR NOT NULL`), `user_id` (`BIGINT NOT NULL FK -> users(id)`), `due_date` (`DATE NULL`), `priority` (`ENUM/VARCHAR NOT NULL`)
+- **`tasks`**: `id` (`BIGINT AUTO_INCREMENT PK`), `title` (`VARCHAR(100) NOT NULL`), `description` (`VARCHAR(500) NULL`), `status` (`ENUM('DONE','IN_PROGRESS','TODO') NOT NULL`), `user_id` (`BIGINT NOT NULL FK -> users(id)`), `due_date` (`DATE NULL`), `priority` (`ENUM('HIGH','LOW','MEDIUM') NOT NULL`)
+
+### Inspect Tables & Live Data in Prisma Studio
+
+[prisma/schema.prisma](prisma/schema.prisma) mirrors the Hibernate-managed MySQL schema (read/visual inspection only; Hibernate still owns schema DDL).
+
+1. Add `PRISMA_DATABASE_URL` to your git-ignored `.env` (pointing to either **Aiven Cloud MySQL** or **local MySQL**):
+   ```dotenv
+   # Aiven Cloud MySQL:
+   PRISMA_DATABASE_URL="mysql://avnadmin:<YOUR_AIVEN_PASSWORD>@mysql-2dd9a481-mayur-task-api-2026.c.aivencloud.com:18820/defaultdb?sslaccept=accept_invalid_certs"
+   # Or local MySQL:
+   # PRISMA_DATABASE_URL="mysql://taskuser:<YOUR_LOCAL_PASSWORD>@localhost:3306/taskdb"
+   ```
+2. Launch Prisma Studio in your browser (`http://localhost:5555`):
+   ```bash
+   npx --yes prisma@6 studio
+   ```
 
 ## Troubleshooting
 
@@ -362,6 +401,8 @@ task-management-api/
 ├── mvnw / mvnw.cmd
 ├── postman/
 │   └── Task-Management-API.postman_collection.json
+├── prisma/
+│   └── schema.prisma                      # Mirrors MySQL schema for Prisma Studio inspection
 └── src/main/
     ├── java/com/taskmanager/
     │   ├── TaskManagerApplication.java
