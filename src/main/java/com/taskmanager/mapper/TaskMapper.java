@@ -3,7 +3,6 @@ package com.taskmanager.mapper;
 import com.taskmanager.dto.request.CreateTaskRequest;
 import com.taskmanager.dto.request.PatchTaskRequest;
 import com.taskmanager.dto.request.UpdateTaskRequest;
-import com.taskmanager.dto.response.CreateTaskResponse;
 import com.taskmanager.dto.response.TaskResponse;
 import com.taskmanager.model.Task;
 import com.taskmanager.model.TaskPriority;
@@ -51,19 +50,6 @@ public class TaskMapper {
                 ? request.priority()
                 : existing.effectivePriority());
         return existing;
-    }
-
-    public CreateTaskResponse toCreateResponse(Task task, LocalDate today) {
-        TaskResponse r = toResponse(task, today);
-        return new CreateTaskResponse(
-                r.id(),
-                r.title(),
-                r.description(),
-                r.status(),
-                r.userId(),
-                r.dueDate(),
-                r.priority(),
-                r.overdue());
     }
 
     public TaskResponse toResponse(Task task, LocalDate today) {

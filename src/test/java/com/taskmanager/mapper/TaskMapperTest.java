@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 import com.taskmanager.dto.request.CreateTaskRequest;
 import com.taskmanager.dto.request.UpdateTaskRequest;
-import com.taskmanager.dto.response.CreateTaskResponse;
 import com.taskmanager.dto.response.TaskResponse;
 import com.taskmanager.model.Task;
 import com.taskmanager.model.TaskPriority;
@@ -118,18 +117,16 @@ class TaskMapperTest {
     }
 
     @Test
-    void shouldMapEntitiesToCreateAndReadResponses() {
+    void shouldMapEntitiesToReadResponses() {
         Task overdueTask = TestFixtures.taskWithId(
                 9L, "Overdue", "Pay bill", TaskStatus.TODO, alice, TestFixtures.YESTERDAY, null);
 
-        CreateTaskResponse created = mapper.toCreateResponse(overdueTask, TestFixtures.TODAY);
+        TaskResponse single = mapper.toResponse(overdueTask, TestFixtures.TODAY);
         List<TaskResponse> responses = mapper.toResponseList(List.of(overdueTask), TestFixtures.TODAY);
 
-        assertEquals(new CreateTaskResponse(
-                9L, "Overdue", "Pay bill", TaskStatus.TODO, 1L, TestFixtures.YESTERDAY, TaskPriority.MEDIUM, true),
-                created);
-        assertEquals(List.of(new TaskResponse(
-                9L, "Overdue", "Pay bill", TaskStatus.TODO, 1L, TestFixtures.YESTERDAY, TaskPriority.MEDIUM, true)),
-                responses);
+        TaskResponse expected = new TaskResponse(
+                9L, "Overdue", "Pay bill", TaskStatus.TODO, 1L, TestFixtures.YESTERDAY, TaskPriority.MEDIUM, true);
+        assertEquals(expected, single);
+        assertEquals(List.of(expected), responses);
     }
 }

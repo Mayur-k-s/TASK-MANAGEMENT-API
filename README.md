@@ -199,7 +199,7 @@ task-management-api/
     │   ├── controller/          # UserController, TaskController
     │   ├── dto/
     │   │   ├── request/         # Create/Update/Patch request records
-    │   │   └── response/        # Create/Read response records
+    │   │   └── response/        # CreateUserResponse, UserResponse, TaskResponse
     │   ├── exception/
     │   │   ├── GlobalExceptionHandler.java
     │   │   └── unchecked/       # ApiException, BadRequestException, ResourceNotFoundException, EmailConflictException, UserTaskConflictException
@@ -250,7 +250,7 @@ Create or replace a user (`POST` / `PUT`), or partially update (`PATCH` with `na
 
 | Method | Endpoint | Success | Response Body |
 |---|---|---|---|
-| `POST` | `/api/tasks` | `201 Created` | `CreateTaskResponse` (`id`, `title`, `description`, `status`, `userId`, `dueDate`, `priority`, `overdue`) |
+| `POST` | `/api/tasks` | `201 Created` | `TaskResponse` (`id`, `title`, `description`, `status`, `userId`, `dueDate`, `priority`, `overdue`) |
 | `GET` | `/api/tasks` | `200 OK` | `List<TaskResponse>` |
 | `GET` | `/api/tasks/{id}` | `200 OK` | `TaskResponse` |
 | `PUT` | `/api/tasks/{id}` | `200 OK` | `TaskResponse` |

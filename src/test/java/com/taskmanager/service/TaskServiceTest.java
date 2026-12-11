@@ -12,7 +12,6 @@ import static org.mockito.Mockito.when;
 import com.taskmanager.dto.request.CreateTaskRequest;
 import com.taskmanager.dto.request.PatchTaskRequest;
 import com.taskmanager.dto.request.UpdateTaskRequest;
-import com.taskmanager.dto.response.CreateTaskResponse;
 import com.taskmanager.dto.response.TaskResponse;
 import com.taskmanager.exception.unchecked.BadRequestException;
 import com.taskmanager.exception.unchecked.ResourceNotFoundException;
@@ -130,13 +129,13 @@ class TaskServiceTest {
         Task entity = TestFixtures.task("Scheduled task", null, TaskStatus.TODO, alice, dueDate, TaskPriority.MEDIUM);
         Task saved = TestFixtures.taskWithId(11L, "Scheduled task", null, TaskStatus.TODO, alice, dueDate,
                 TaskPriority.MEDIUM);
-        CreateTaskResponse expected = new CreateTaskResponse(
+        TaskResponse expected = new TaskResponse(
                 11L, "Scheduled task", null, TaskStatus.TODO, 1L, dueDate, TaskPriority.MEDIUM, false);
 
         when(userLookup.findOrThrow(1L)).thenReturn(alice);
         when(mapper.toEntity(req, alice)).thenReturn(entity);
         when(tasks.save(entity)).thenReturn(saved);
-        when(mapper.toCreateResponse(saved, TestFixtures.TODAY)).thenReturn(expected);
+        when(mapper.toResponse(saved, TestFixtures.TODAY)).thenReturn(expected);
 
         assertEquals(expected, service.create(req));
         verify(dueDateValidator).validateNotPast(dueDate, null, TestFixtures.TODAY);

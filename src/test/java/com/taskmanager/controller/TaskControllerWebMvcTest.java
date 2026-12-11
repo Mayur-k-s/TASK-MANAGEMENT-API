@@ -16,7 +16,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.taskmanager.dto.response.CreateTaskResponse;
 import com.taskmanager.dto.response.TaskResponse;
 import com.taskmanager.exception.unchecked.BadRequestException;
 import com.taskmanager.exception.unchecked.ResourceNotFoundException;
@@ -129,7 +128,7 @@ class TaskControllerWebMvcTest {
 
     @Test
     void shouldReturn201_whenCreateTaskValid() throws Exception {
-        when(service.create(any())).thenReturn(new CreateTaskResponse(
+        when(service.create(any())).thenReturn(new TaskResponse(
                 11L, "New task", "Desc", TaskStatus.TODO, 1L,
                 LocalDate.of(2026, 12, 20), TaskPriority.LOW, false));
 
@@ -140,8 +139,14 @@ class TaskControllerWebMvcTest {
                                 """))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").value(11))
+                .andExpect(jsonPath("$.title").value("New task"))
+                .andExpect(jsonPath("$.description").value("Desc"))
                 .andExpect(jsonPath("$.status").value("TODO"))
-                .andExpect(jsonPath("$.priority").value("LOW"));
+                .andExpect(jsonPath("$.userId").value(1))
+                .andExpect(jsonPath("$.dueDate").value("2026-12-20"))
+                .andExpect(jsonPath("$.priority").value("LOW"))
+                .andExpect(jsonPath("$.overdue").value(false))
+                .andExpect(jsonPath("$.size()").value(8));
     }
 
     @Test

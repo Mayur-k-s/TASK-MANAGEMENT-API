@@ -3,7 +3,6 @@ package com.taskmanager.controller;
 import com.taskmanager.dto.request.CreateTaskRequest;
 import com.taskmanager.dto.request.PatchTaskRequest;
 import com.taskmanager.dto.request.UpdateTaskRequest;
-import com.taskmanager.dto.response.CreateTaskResponse;
 import com.taskmanager.dto.response.TaskResponse;
 import com.taskmanager.model.TaskPriority;
 import com.taskmanager.model.TaskStatus;
@@ -40,7 +39,7 @@ public class TaskController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public CreateTaskResponse create(@Valid @RequestBody CreateTaskRequest request) {
+    public TaskResponse create(@Valid @RequestBody CreateTaskRequest request) {
         return service.create(request);
     }
 
