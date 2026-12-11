@@ -8,9 +8,13 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.JoinType;
+import jakarta.persistence.criteria.Order;
 import jakarta.persistence.criteria.Root;
 import java.time.LocalDate;
+import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Repository;
 
@@ -20,10 +24,22 @@ public class TaskRepositoryImpl implements TaskRepositoryCustom {
 
     private final EntityManager em;
     private final TaskSpecifications specifications;
+    private final Map<TaskSort, TaskSortStrategy> sortStrategies;
 
-    public TaskRepositoryImpl(EntityManager em, TaskSpecifications specifications) {
+    public TaskRepositoryImpl(
+            EntityManager em,
+            TaskSpecifications specifications,
+            List<TaskSortStrategy> strategies) {
         this.em = em;
         this.specifications = specifications;
+        Map<TaskSort, TaskSortStrategy> bySort = new EnumMap<>(TaskSort.class);
+        for (TaskSortStrategy strategy : strategies) {
+            bySort.put(strategy.supportedSort(), strategy);
+        }
+        if (!bySort.keySet().containsAll(EnumSet.allOf(TaskSort.class))) {
+            throw new IllegalStateException("Missing sort strategy for one or more TaskSort values");
+        }
+        this.sortStrategies = Map.copyOf(bySort);
     }
 
     @Override
@@ -39,8 +55,16 @@ public class TaskRepositoryImpl implements TaskRepositoryCustom {
         Root<Task> root = cq.from(Task.class);
         root.fetch(TaskSpecifications.FIELD_USER, JoinType.INNER);
         Specification<Task> spec = specifications.withFilters(
-                status, userId, priority, overdue, today, sort);
+                status, userId, priority, overdue, today);
         cq.where(spec.toPredicate(root, cq, cb));
+        cq.orderBy(buildOrders(root, cb, sort));
         return em.createQuery(cq).getResultList();
+    }
+
+    private List<Order> buildOrders(Root<Task> root, CriteriaBuilder cb, TaskSort sort) {
+        if (sort == null) {
+            return List.of(cb.asc(root.get(TaskSpecifications.FIELD_ID)));
+        }
+        return sortStrategies.get(sort).buildOrders(root, cb);
     }
 }

@@ -117,7 +117,7 @@ class TaskRepositoryDataJpaTest {
                 List<Task> unknownUser = tasks.findByFilters(
                                 null, 999999L, null, null, TestFixtures.TODAY, null);
                 long countTodos = tasks.count(specifications.withFilters(
-                                TaskStatus.TODO, null, null, null, TestFixtures.TODAY, null));
+                                TaskStatus.TODO, null, null, null, TestFixtures.TODAY));
 
                 assertEquals(List.of(overdueTodo.getId()), onlyOverdue.stream().map(Task::getId).toList());
                 assertEquals(4, notOverdue.size());
