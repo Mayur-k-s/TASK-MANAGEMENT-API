@@ -7,13 +7,11 @@ import com.taskmanager.dto.response.CreateUserResponse;
 import com.taskmanager.dto.response.UserResponse;
 import com.taskmanager.exception.unchecked.BadRequestException;
 import com.taskmanager.exception.unchecked.EmailConflictException;
-import com.taskmanager.exception.unchecked.ResourceNotFoundException;
 import com.taskmanager.exception.unchecked.UserTaskConflictException;
 import com.taskmanager.mapper.UserMapper;
 import com.taskmanager.model.User;
-import com.taskmanager.repository.TaskRepository;
+import com.taskmanager.repository.TaskOwnershipQuery;
 import com.taskmanager.repository.UserRepository;
-import java.util.ArrayList;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,11 +24,17 @@ public class UserService {
     private static final Logger log = LoggerFactory.getLogger(UserService.class);
 
     private final UserRepository users;
-    private final TaskRepository tasks;
+    private final UserLookup userLookup;
+    private final TaskOwnershipQuery tasks;
     private final UserMapper mapper;
 
-    public UserService(UserRepository users, TaskRepository tasks, UserMapper mapper) {
+    public UserService(
+            UserRepository users,
+            UserLookup userLookup,
+            TaskOwnershipQuery tasks,
+            UserMapper mapper) {
         this.users = users;
+        this.userLookup = userLookup;
         this.tasks = tasks;
         this.mapper = mapper;
     }
@@ -42,7 +46,7 @@ public class UserService {
 
     @Transactional(readOnly = true)
     public UserResponse getById(Long id) {
-        return mapper.toResponse(find(id));
+        return mapper.toResponse(userLookup.findOrThrow(id));
     }
 
     @Transactional
@@ -54,7 +58,7 @@ public class UserService {
 
     @Transactional
     public UserResponse update(Long id, UpdateUserRequest request) {
-        User existing = find(id);
+        User existing = userLookup.findOrThrow(id);
         checkEmailNotTaken(request.email(), id);
         User saved = users.save(mapper.applyUpdate(existing, request));
         return mapper.toResponse(saved);
@@ -63,11 +67,11 @@ public class UserService {
     /** Applies non-null fields from the PATCH request; rejects completely empty bodies. */
     @Transactional
     public UserResponse patch(Long id, PatchUserRequest request) {
-        List<String> changedFields = collectChangedFields(request);
+        List<String> changedFields = request.changedFields();
         if (changedFields.isEmpty()) {
             throw new BadRequestException("At least one field must be provided");
         }
-        User existing = find(id);
+        User existing = userLookup.findOrThrow(id);
         if (request.email() != null) {
             checkEmailNotTaken(request.email(), id);
         }
@@ -78,26 +82,11 @@ public class UserService {
 
     @Transactional
     public void delete(Long id) {
-        User existing = find(id);
+        User existing = userLookup.findOrThrow(id);
         if (tasks.existsByUserId(id)) {
             throw new UserTaskConflictException(id);
         }
         users.delete(existing);
-    }
-
-    private User find(Long id) {
-        return users.findById(id).orElseThrow(() -> new ResourceNotFoundException("User", id));
-    }
-
-    private List<String> collectChangedFields(PatchUserRequest request) {
-        List<String> fields = new ArrayList<>();
-        if (request.name() != null) {
-            fields.add("name");
-        }
-        if (request.email() != null) {
-            fields.add("email");
-        }
-        return fields;
     }
 
     private void checkEmailNotTaken(String email, Long ownId) {

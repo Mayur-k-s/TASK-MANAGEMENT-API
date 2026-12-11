@@ -112,44 +112,10 @@ public final class TestFixtures {
     }
 
     public static String userJson(String name, String email) {
-        return toJson(mapOf("name", name, "email", email));
-    }
-
-    public static String userJsonWithExtra(String name, String email, String extraKey, Object extraValue) {
-        Map<String, Object> body = mapOf("name", name, "email", email);
-        body.put(extraKey, extraValue);
-        return toJson(body);
-    }
-
-    public static String taskJson(String title, String description, Long userId) {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("title", title);
-        if (description != null) {
-            body.put("description", description);
-        }
-        body.put("userId", userId);
-        return toJson(body);
-    }
-
-    /** Builds a valid RFC-5321 email of exact total length (domain labels <= 60 chars each). */
-    public static String validEmailOfLength(int length) {
-        String suffix = "@" + "b".repeat(60) + "." + "c".repeat(60) + "." + "d".repeat(60) + "." + "e".repeat(17) + ".com";
-        int localLen = length - suffix.length();
-        if (localLen < 1 || localLen > 64) {
-            throw new IllegalArgumentException("Unsupported email length: " + length);
-        }
-        return "a".repeat(localLen) + suffix;
-    }
-
-    private static Map<String, Object> mapOf(String k1, Object v1, String k2, Object v2) {
         Map<String, Object> map = new LinkedHashMap<>();
-        map.put(k1, v1);
-        map.put(k2, v2);
-        return map;
-    }
-
-    private static String toJson(Object value) {
-        return JSON.writeValueAsString(value);
+        map.put("name", name);
+        map.put("email", email);
+        return JSON.writeValueAsString(map);
     }
 
     private static void setId(Object entity, Long id) {

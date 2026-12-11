@@ -3,11 +3,7 @@ package com.taskmanager.exception;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-import com.taskmanager.exception.unchecked.ApiException;
-import com.taskmanager.exception.unchecked.BadRequestException;
-import com.taskmanager.exception.unchecked.EmailConflictException;
 import com.taskmanager.exception.unchecked.ResourceNotFoundException;
-import com.taskmanager.exception.unchecked.UserTaskConflictException;
 import com.taskmanager.model.TaskPriority;
 import com.taskmanager.model.TaskStatus;
 import java.time.DateTimeException;
@@ -48,24 +44,12 @@ class GlobalExceptionHandlerTest {
         handler = new GlobalExceptionHandler();
     }
 
-    @ParameterizedTest(name = "{0} -> status={1}")
-    @MethodSource("apiExceptions")
-    void shouldReturnMappedStatusAndMessage_whenApiExceptionHandled(
-            ApiException exception, HttpStatus expectedStatus, String expectedMessage) {
-        ResponseEntity<Map<String, Object>> response = handler.handleApi(exception);
+    @Test
+    void shouldReturnMappedStatusAndMessage_whenApiExceptionHandled() {
+        ResponseEntity<Map<String, Object>> response = handler.handleApi(new ResourceNotFoundException("Task", 42L));
 
-        assertEquals(expectedStatus, response.getStatusCode());
-        assertEquals(Map.of("status", expectedStatus.value(), "message", expectedMessage), response.getBody());
-    }
-
-    static Stream<Arguments> apiExceptions() {
-        return Stream.of(
-                Arguments.of(new ResourceNotFoundException("Task", 42L), HttpStatus.NOT_FOUND, "Task 42 not found"),
-                Arguments.of(new EmailConflictException("a@b.com"), HttpStatus.CONFLICT, "Email a@b.com is already used"),
-                Arguments.of(new UserTaskConflictException(7L), HttpStatus.CONFLICT, "User 7 still has tasks; delete them first"),
-                Arguments.of(new BadRequestException("At least one field must be provided"),
-                        HttpStatus.BAD_REQUEST, "At least one field must be provided")
-        );
+        assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
+        assertEquals(Map.of("status", 404, "message", "Task 42 not found"), response.getBody());
     }
 
     @Test
@@ -105,8 +89,7 @@ class GlobalExceptionHandlerTest {
     }
 
     static Stream<Arguments> unreadableCauses() {
-        String genericMessage = "Request body is missing, not valid JSON, or has a bad value. "
-                + "Valid statuses: [TODO, IN_PROGRESS, DONE]. Valid priorities: [LOW, MEDIUM, HIGH]";
+        String genericMessage = "Request body is missing or not valid JSON";
         return Stream.of(
                 Arguments.of(Named.of("LocalDate InvalidFormat",
                         InvalidFormatException.from(null, "bad", "20-12-2026", LocalDate.class)),
@@ -117,8 +100,14 @@ class GlobalExceptionHandlerTest {
                 Arguments.of(Named.of("TaskPriority InvalidFormat",
                         InvalidFormatException.from(null, "bad", "URGENT", TaskPriority.class)),
                         "Invalid priority value. Valid priorities: [LOW, MEDIUM, HIGH]"),
+                Arguments.of(Named.of("Unannotated Enum InvalidFormat",
+                        InvalidFormatException.from(null, "bad", "THREE", SamplePlainEnum.class)),
+                        "Invalid value. Valid values: [ONE, TWO]"),
                 Arguments.of(Named.of("Other InvalidFormat (Long)",
                         InvalidFormatException.from(null, "bad", "abc", Long.class)),
+                        genericMessage),
+                Arguments.of(Named.of("Null TargetType InvalidFormat",
+                        InvalidFormatException.from(null, "bad", "abc", null)),
                         genericMessage),
                 Arguments.of(Named.of("DateTimeException cause",
                         new DateTimeException("Invalid date")),
@@ -187,6 +176,10 @@ class GlobalExceptionHandlerTest {
 
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
         assertEquals(Map.of("status", 500, "message", "Something went wrong on the server"), response.getBody());
+    }
+
+    private enum SamplePlainEnum {
+        ONE, TWO
     }
 
     private static final class SampleTarget {

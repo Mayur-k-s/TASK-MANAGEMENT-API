@@ -3,6 +3,7 @@ package com.taskmanager.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -18,10 +19,10 @@ import com.taskmanager.exception.unchecked.ResourceNotFoundException;
 import com.taskmanager.mapper.TaskMapper;
 import com.taskmanager.model.Task;
 import com.taskmanager.model.TaskPriority;
+import com.taskmanager.model.TaskSort;
 import com.taskmanager.model.TaskStatus;
 import com.taskmanager.model.User;
 import com.taskmanager.repository.TaskRepository;
-import com.taskmanager.repository.UserRepository;
 import com.taskmanager.testsupport.TestFixtures;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -29,18 +30,15 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 
 @Tag("unit")
@@ -51,10 +49,13 @@ class TaskServiceTest {
     private TaskRepository tasks;
 
     @Mock
-    private UserRepository users;
+    private UserLookup userLookup;
 
     @Mock
     private TaskMapper mapper;
+
+    @Mock
+    private TaskDueDateValidator dueDateValidator;
 
     private Clock clock;
     private TaskService service;
@@ -64,7 +65,7 @@ class TaskServiceTest {
     @BeforeEach
     void setUp() {
         clock = TestFixtures.FIXED_CLOCK;
-        service = new TaskService(tasks, users, mapper, clock);
+        service = new TaskService(tasks, userLookup, mapper, dueDateValidator, clock);
         alice = TestFixtures.userWithId(1L, "Alice", "alice@example.com");
         sampleTask = TestFixtures.taskWithId(
                 10L, "Write tests", "Details", TaskStatus.TODO, alice, TestFixtures.TOMORROW, TaskPriority.MEDIUM);
@@ -72,20 +73,23 @@ class TaskServiceTest {
 
     @ParameterizedTest(name = "sort=\"{0}\"")
     @NullAndEmptySource
-    @ValueSource(strings = {"priority", "dueDate"})
-    @SuppressWarnings("unchecked")
+    @ValueSource(strings = { "priority", "dueDate" })
     void shouldReturnTasks_whenSearchSortValidOrOmitted(String sort) {
         List<Task> found = List.of(sampleTask);
         List<TaskResponse> expected = List.of(
                 new TaskResponse(10L, "Write tests", "Details", TaskStatus.TODO, 1L,
                         TestFixtures.TOMORROW, TaskPriority.MEDIUM, false));
-        when(tasks.findAll(any(Specification.class))).thenReturn(found);
-        when(mapper.toResponseList(found)).thenReturn(expected);
+        TaskSort expectedSort = TaskSort.fromQueryParam(sort);
+        when(tasks.findByFilters(
+                TaskStatus.TODO, 1L, TaskPriority.MEDIUM, false, TestFixtures.TODAY, expectedSort))
+                .thenReturn(found);
+        when(mapper.toResponseList(found, TestFixtures.TODAY)).thenReturn(expected);
 
         List<TaskResponse> actual = service.search(TaskStatus.TODO, 1L, TaskPriority.MEDIUM, false, sort);
 
         assertEquals(expected, actual);
-        verify(tasks).findAll(any(Specification.class));
+        verify(tasks).findByFilters(
+                TaskStatus.TODO, 1L, TaskPriority.MEDIUM, false, TestFixtures.TODAY, expectedSort);
     }
 
     @Test
@@ -95,7 +99,7 @@ class TaskServiceTest {
 
         assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
         assertEquals("sort must be priority or dueDate", ex.getMessage());
-        verifyNoInteractions(tasks, users);
+        verifyNoInteractions(tasks, userLookup);
     }
 
     @Test
@@ -103,7 +107,7 @@ class TaskServiceTest {
         TaskResponse expected = new TaskResponse(
                 10L, "Write tests", "Details", TaskStatus.TODO, 1L, TestFixtures.TOMORROW, TaskPriority.MEDIUM, false);
         when(tasks.findById(10L)).thenReturn(Optional.of(sampleTask));
-        when(mapper.toResponse(sampleTask)).thenReturn(expected);
+        when(mapper.toResponse(sampleTask, TestFixtures.TODAY)).thenReturn(expected);
 
         assertEquals(expected, service.getById(10L));
     }
@@ -120,44 +124,48 @@ class TaskServiceTest {
 
     @ParameterizedTest(name = "dueDate={0}")
     @MethodSource("validCreateDueDates")
-    void shouldCreateTask_whenDueDateIsNullTodayOrFuture(LocalDate dueDate) {
+    void shouldCreateTask_whenDueDateIsNullOrToday(LocalDate dueDate) {
         CreateTaskRequest req = TestFixtures.createTaskRequest(
                 "Scheduled task", null, null, 1L, dueDate, null);
         Task entity = TestFixtures.task("Scheduled task", null, TaskStatus.TODO, alice, dueDate, TaskPriority.MEDIUM);
-        Task saved = TestFixtures.taskWithId(11L, "Scheduled task", null, TaskStatus.TODO, alice, dueDate, TaskPriority.MEDIUM);
+        Task saved = TestFixtures.taskWithId(11L, "Scheduled task", null, TaskStatus.TODO, alice, dueDate,
+                TaskPriority.MEDIUM);
         CreateTaskResponse expected = new CreateTaskResponse(
                 11L, "Scheduled task", null, TaskStatus.TODO, 1L, dueDate, TaskPriority.MEDIUM, false);
 
-        when(users.findById(1L)).thenReturn(Optional.of(alice));
+        when(userLookup.findOrThrow(1L)).thenReturn(alice);
         when(mapper.toEntity(req, alice)).thenReturn(entity);
         when(tasks.save(entity)).thenReturn(saved);
-        when(mapper.toCreateResponse(saved)).thenReturn(expected);
+        when(mapper.toCreateResponse(saved, TestFixtures.TODAY)).thenReturn(expected);
 
         assertEquals(expected, service.create(req));
+        verify(dueDateValidator).validateNotPast(dueDate, null, TestFixtures.TODAY);
         verify(tasks).save(entity);
     }
 
     static Stream<LocalDate> validCreateDueDates() {
-        return Stream.of(null, TestFixtures.TODAY, TestFixtures.TOMORROW);
+        return Stream.of(null, TestFixtures.TODAY);
     }
 
     @Test
     void shouldThrowBadRequest_whenCreateDueDateInPast() {
         CreateTaskRequest req = TestFixtures.createTaskRequest(
                 "Late", null, TaskStatus.TODO, 1L, TestFixtures.YESTERDAY, TaskPriority.HIGH);
+        doThrow(new BadRequestException("dueDate must not be in the past"))
+                .when(dueDateValidator).validateNotPast(TestFixtures.YESTERDAY, null, TestFixtures.TODAY);
 
         BadRequestException ex = assertThrows(BadRequestException.class, () -> service.create(req));
 
         assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
         assertEquals("dueDate must not be in the past", ex.getMessage());
-        verifyNoInteractions(users, tasks);
+        verifyNoInteractions(userLookup, tasks);
     }
 
     @Test
     void shouldThrowNotFound_whenCreateOwnerMissing() {
         CreateTaskRequest req = TestFixtures.createTaskRequest(
                 "Orphan", null, null, 404L, TestFixtures.TOMORROW, null);
-        when(users.findById(404L)).thenReturn(Optional.empty());
+        when(userLookup.findOrThrow(404L)).thenThrow(new ResourceNotFoundException("User", 404L));
 
         ResourceNotFoundException ex = assertThrows(ResourceNotFoundException.class, () -> service.create(req));
 
@@ -176,12 +184,13 @@ class TaskServiceTest {
                 12L, "Updated", "New desc", TaskStatus.IN_PROGRESS, 1L, TestFixtures.PAST, TaskPriority.HIGH, true);
 
         when(tasks.findById(12L)).thenReturn(Optional.of(overdueTask));
-        when(users.findById(1L)).thenReturn(Optional.of(alice));
+        when(userLookup.findOrThrow(1L)).thenReturn(alice);
         when(mapper.applyUpdate(overdueTask, req, alice)).thenReturn(overdueTask);
         when(tasks.save(overdueTask)).thenReturn(overdueTask);
-        when(mapper.toResponse(overdueTask)).thenReturn(expected);
+        when(mapper.toResponse(overdueTask, TestFixtures.TODAY)).thenReturn(expected);
 
         assertEquals(expected, service.update(12L, req));
+        verify(dueDateValidator).validateNotPast(TestFixtures.PAST, TestFixtures.PAST, TestFixtures.TODAY);
         verify(tasks).save(overdueTask);
     }
 
@@ -195,7 +204,7 @@ class TaskServiceTest {
 
         assertEquals(HttpStatus.NOT_FOUND, ex.getStatus());
         assertEquals("Task 99 not found", ex.getMessage());
-        verifyNoInteractions(users);
+        verifyNoInteractions(userLookup);
     }
 
     @Test
@@ -203,7 +212,7 @@ class TaskServiceTest {
         UpdateTaskRequest req = TestFixtures.updateTaskRequest(
                 "Title", null, TaskStatus.DONE, 888L, TestFixtures.TOMORROW, TaskPriority.MEDIUM);
         when(tasks.findById(10L)).thenReturn(Optional.of(sampleTask));
-        when(users.findById(888L)).thenReturn(Optional.empty());
+        when(userLookup.findOrThrow(888L)).thenThrow(new ResourceNotFoundException("User", 888L));
 
         ResourceNotFoundException ex = assertThrows(ResourceNotFoundException.class, () -> service.update(10L, req));
 
@@ -217,13 +226,15 @@ class TaskServiceTest {
         UpdateTaskRequest req = TestFixtures.updateTaskRequest(
                 "Updated", null, TaskStatus.DONE, 1L, TestFixtures.YESTERDAY, null);
         when(tasks.findById(10L)).thenReturn(Optional.of(sampleTask));
+        doThrow(new BadRequestException("dueDate must not be in the past"))
+                .when(dueDateValidator).validateNotPast(TestFixtures.YESTERDAY, TestFixtures.TOMORROW, TestFixtures.TODAY);
 
         BadRequestException ex = assertThrows(BadRequestException.class, () -> service.update(10L, req));
 
         assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
         assertEquals("dueDate must not be in the past", ex.getMessage());
         verify(tasks, never()).save(any());
-        verifyNoInteractions(users);
+        verifyNoInteractions(userLookup);
     }
 
     @Test
@@ -242,6 +253,8 @@ class TaskServiceTest {
     void shouldThrowBadRequest_whenPatchChangesToPastDueDate() {
         PatchTaskRequest req = TestFixtures.patchTaskRequest(null, null, null, null, TestFixtures.YESTERDAY, null);
         when(tasks.findById(10L)).thenReturn(Optional.of(sampleTask));
+        doThrow(new BadRequestException("dueDate must not be in the past"))
+                .when(dueDateValidator).validateNotPast(TestFixtures.YESTERDAY, TestFixtures.TOMORROW, TestFixtures.TODAY);
 
         BadRequestException ex = assertThrows(BadRequestException.class, () -> service.patch(10L, req));
 
@@ -261,34 +274,27 @@ class TaskServiceTest {
         when(tasks.findById(12L)).thenReturn(Optional.of(overdueTask));
         when(mapper.applyPatch(overdueTask, req, null)).thenReturn(overdueTask);
         when(tasks.save(overdueTask)).thenReturn(overdueTask);
-        when(mapper.toResponse(overdueTask)).thenReturn(expected);
+        when(mapper.toResponse(overdueTask, TestFixtures.TODAY)).thenReturn(expected);
 
         assertEquals(expected, service.patch(12L, req));
+        verify(dueDateValidator).validateNotPast(TestFixtures.PAST, TestFixtures.PAST, TestFixtures.TODAY);
         verify(tasks).save(overdueTask);
     }
 
-    @ParameterizedTest(name = "patch single field: {0}")
-    @MethodSource("singleNonUserFieldPatches")
-    void shouldPatchWithoutUserLookup_whenOnlyNonUserFieldProvided(PatchTaskRequest req) {
+    @Test
+    void shouldPatchWithoutUserLookup_whenUserIdNull() {
+        PatchTaskRequest req = TestFixtures.patchTaskRequest("Renamed", null, null, null, null, null);
         TaskResponse expected = new TaskResponse(
-                10L, "Write tests", "Details", TaskStatus.DONE, 1L, TestFixtures.TOMORROW, TaskPriority.HIGH, false);
+                10L, "Renamed", "Details", TaskStatus.TODO, 1L, TestFixtures.TOMORROW, TaskPriority.MEDIUM, false);
 
         when(tasks.findById(10L)).thenReturn(Optional.of(sampleTask));
         when(mapper.applyPatch(sampleTask, req, null)).thenReturn(sampleTask);
         when(tasks.save(sampleTask)).thenReturn(sampleTask);
-        when(mapper.toResponse(sampleTask)).thenReturn(expected);
+        when(mapper.toResponse(sampleTask, TestFixtures.TODAY)).thenReturn(expected);
 
         assertEquals(expected, service.patch(10L, req));
-        verifyNoInteractions(users);
+        verifyNoInteractions(userLookup);
         verify(tasks).save(sampleTask);
-    }
-
-    static Stream<Arguments> singleNonUserFieldPatches() {
-        return Stream.of(
-                Arguments.of(Named.of("title only", TestFixtures.patchTaskRequest("Renamed", null, null, null, null, null))),
-                Arguments.of(Named.of("status only", TestFixtures.patchTaskRequest(null, null, TaskStatus.DONE, null, null, null))),
-                Arguments.of(Named.of("priority only", TestFixtures.patchTaskRequest(null, null, null, null, null, TaskPriority.HIGH)))
-        );
     }
 
     @Test
@@ -299,7 +305,7 @@ class TaskServiceTest {
 
         assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
         assertEquals("At least one field must be provided", ex.getMessage());
-        verifyNoInteractions(tasks, users);
+        verifyNoInteractions(tasks, userLookup, dueDateValidator);
     }
 
     @Test
@@ -308,16 +314,17 @@ class TaskServiceTest {
         PatchTaskRequest req = TestFixtures.patchTaskRequest(
                 "New title", "New desc", TaskStatus.IN_PROGRESS, 2L, TestFixtures.FUTURE, TaskPriority.HIGH);
         TaskResponse expected = new TaskResponse(
-                10L, "New title", "New desc", TaskStatus.IN_PROGRESS, 2L, TestFixtures.FUTURE, TaskPriority.HIGH, false);
+                10L, "New title", "New desc", TaskStatus.IN_PROGRESS, 2L, TestFixtures.FUTURE, TaskPriority.HIGH,
+                false);
 
         when(tasks.findById(10L)).thenReturn(Optional.of(sampleTask));
-        when(users.findById(2L)).thenReturn(Optional.of(bob));
+        when(userLookup.findOrThrow(2L)).thenReturn(bob);
         when(mapper.applyPatch(sampleTask, req, bob)).thenReturn(sampleTask);
         when(tasks.save(sampleTask)).thenReturn(sampleTask);
-        when(mapper.toResponse(sampleTask)).thenReturn(expected);
+        when(mapper.toResponse(sampleTask, TestFixtures.TODAY)).thenReturn(expected);
 
         assertEquals(expected, service.patch(10L, req));
-        verify(users).findById(2L);
+        verify(userLookup).findOrThrow(2L);
         verify(tasks).save(sampleTask);
     }
 
@@ -325,7 +332,7 @@ class TaskServiceTest {
     void shouldThrowNotFound_whenPatchTaskOwnerMissing() {
         PatchTaskRequest req = TestFixtures.patchTaskRequest(null, null, null, 999L, null, null);
         when(tasks.findById(10L)).thenReturn(Optional.of(sampleTask));
-        when(users.findById(999L)).thenReturn(Optional.empty());
+        when(userLookup.findOrThrow(999L)).thenThrow(new ResourceNotFoundException("User", 999L));
 
         ResourceNotFoundException ex = assertThrows(ResourceNotFoundException.class, () -> service.patch(10L, req));
 

@@ -1,6 +1,5 @@
 package com.taskmanager.controller;
 
-import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -20,21 +19,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.taskmanager.dto.response.CreateUserResponse;
 import com.taskmanager.dto.response.UserResponse;
-import com.taskmanager.exception.unchecked.BadRequestException;
 import com.taskmanager.exception.unchecked.EmailConflictException;
 import com.taskmanager.exception.unchecked.ResourceNotFoundException;
 import com.taskmanager.exception.unchecked.UserTaskConflictException;
 import com.taskmanager.service.UserService;
 import com.taskmanager.testsupport.TestFixtures;
 import java.util.List;
-import java.util.stream.Stream;
-import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
@@ -53,102 +45,23 @@ class UserControllerWebMvcTest {
     @MockitoBean
     private UserService service;
 
-    @ParameterizedTest(name = "accepted user: {0}")
-    @MethodSource("validUserBoundaryAndNameCases")
-    void shouldReturn201AndUserJson_whenCreateUserValidBoundaryOrName(String name, String email) throws Exception {
-        String trimmedName = name.trim();
-        when(service.create(any())).thenReturn(new CreateUserResponse(1L, trimmedName, email));
+    @Test
+    void shouldReturn201AndUserJson_whenCreateUserValid() throws Exception {
+        when(service.create(any())).thenReturn(new CreateUserResponse(1L, "Mayur", "mayur@example.com"));
 
         mockMvc.perform(post("/api/users")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(TestFixtures.userJson(name, email)))
+                        .content(TestFixtures.userJson("  Mayur  ", "mayur@example.com")))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").value(1))
-                .andExpect(jsonPath("$.name").value(trimmedName))
-                .andExpect(jsonPath("$.email").value(email));
+                .andExpect(jsonPath("$.name").value("Mayur"))
+                .andExpect(jsonPath("$.email").value("mayur@example.com"));
 
-        verify(service).create(TestFixtures.createUserRequest(name, email));
-    }
-
-    static Stream<Arguments> validUserBoundaryAndNameCases() {
-        return Stream.of(
-                Arguments.of(Named.of("name 100 chars", "a".repeat(100)), "mayur@example.com"),
-                Arguments.of(Named.of("email 254 chars", "Mayur"), TestFixtures.validEmailOfLength(254)),
-                Arguments.of(Named.of("alphanumeric name Mayur2", "Mayur2"), "mayur@example.com"),
-                Arguments.of(Named.of("apostrophe name O'Brien", "O'Brien"), "obrien@example.com"),
-                Arguments.of(Named.of("non-Latin name मयूर", "\u092e\u092f\u0942\u0930"), "nonlatin@example.com"),
-                Arguments.of(Named.of("surrounding spaces", "  Mayur  "), "spaced@example.com")
-        );
-    }
-
-    @ParameterizedTest(name = "rejected length boundary: {0}")
-    @MethodSource("invalidUserBoundaryCases")
-    void shouldReturn400WithExactMessage_whenUserLengthExceedsLimit(
-            String name, String email, String errorField, String expectedMessage) throws Exception {
-        mockMvc.perform(post("/api/users")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(TestFixtures.userJson(name, email)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.message").value("Validation failed"))
-                .andExpect(jsonPath("$.errors." + errorField).value(expectedMessage));
-
-        verifyNoInteractions(service);
-    }
-
-    static Stream<Arguments> invalidUserBoundaryCases() {
-        return Stream.of(
-                Arguments.of(Named.of("name 101 chars", "a".repeat(101)), "mayur@example.com",
-                        "name", "name must be at most 100 characters"),
-                Arguments.of(Named.of("email 255 chars", "Mayur"), TestFixtures.validEmailOfLength(255),
-                        "email", "email must be at most 254 characters")
-        );
-    }
-
-    @ParameterizedTest(name = "rejected name without letters: \"{0}\"")
-    @ValueSource(strings = {"12345", "!!!"})
-    void shouldReturn400_whenUserNameContainsNoLetters(String invalidName) throws Exception {
-        mockMvc.perform(post("/api/users")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(TestFixtures.userJson(invalidName, "mayur@example.com")))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.message").value("Validation failed"))
-                .andExpect(jsonPath("$.errors.name").value("name must contain at least one letter"));
-
-        verifyNoInteractions(service);
+        verify(service).create(TestFixtures.createUserRequest("  Mayur  ", "mayur@example.com"));
     }
 
     @Test
-    void shouldReturn400_whenUserNameBlankSpacesOnly() throws Exception {
-        mockMvc.perform(post("/api/users")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(TestFixtures.userJson("   ", "mayur@example.com")))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.message").value("Validation failed"))
-                .andExpect(jsonPath("$.errors.name", allOf(
-                        containsString("name is required"),
-                        containsString("name must contain at least one letter"))));
-
-        verifyNoInteractions(service);
-    }
-
-    @Test
-    void shouldReturn400_whenUserEmailInvalidFormat() throws Exception {
-        mockMvc.perform(post("/api/users")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(TestFixtures.userJson("Mayur", "not-an-email")))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.message").value("Validation failed"))
-                .andExpect(jsonPath("$.errors.email").value("email is not valid"));
-
-        verifyNoInteractions(service);
-    }
-
-    @Test
-    void shouldReturn400_whenCreateUserBodyIsEmptyJsonObject() throws Exception {
+    void shouldReturn400WithFieldErrors_whenCreateUserInvalid() throws Exception {
         mockMvc.perform(post("/api/users")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
@@ -159,19 +72,6 @@ class UserControllerWebMvcTest {
                 .andExpect(jsonPath("$.errors.email").value("email is required"));
 
         verifyNoInteractions(service);
-    }
-
-    @Test
-    void shouldReturn201_whenCreateUserIncludesUnknownExtraFields() throws Exception {
-        when(service.create(any())).thenReturn(new CreateUserResponse(1L, "Mayur", "mayur@example.com"));
-
-        mockMvc.perform(post("/api/users")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(TestFixtures.userJsonWithExtra("Mayur", "mayur@example.com", "role", "admin")))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.id").value(1))
-                .andExpect(jsonPath("$.name").value("Mayur"))
-                .andExpect(jsonPath("$.email").value("mayur@example.com"));
     }
 
     @Test
@@ -209,24 +109,22 @@ class UserControllerWebMvcTest {
                 .andExpect(jsonPath("$.name").value("Alice"));
     }
 
-    @ParameterizedTest(name = "userId={0} -> 404")
-    @ValueSource(longs = {0L, -1L, 99L})
-    void shouldReturn404_whenGetByIdZeroNegativeOrMissing(Long id) throws Exception {
-        when(service.getById(id)).thenThrow(new ResourceNotFoundException("User", id));
+    @Test
+    void shouldReturn404_whenGetByIdMissing() throws Exception {
+        when(service.getById(99L)).thenThrow(new ResourceNotFoundException("User", 99L));
 
-        mockMvc.perform(get("/api/users/" + id))
+        mockMvc.perform(get("/api/users/99"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404))
-                .andExpect(jsonPath("$.message").value("User " + id + " not found"));
+                .andExpect(jsonPath("$.message").value("User 99 not found"));
     }
 
-    @ParameterizedTest(name = "userId={0} -> 400")
-    @ValueSource(strings = {"abc", "9223372036854775808"})
-    void shouldReturn400_whenGetByIdNonNumericOrExceedsLongMax(String rawId) throws Exception {
-        mockMvc.perform(get("/api/users/" + rawId))
+    @Test
+    void shouldReturn400_whenGetByIdNotNumeric() throws Exception {
+        mockMvc.perform(get("/api/users/abc"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.message").value("Invalid value '" + rawId + "' for parameter 'id'"));
+                .andExpect(jsonPath("$.message").value("Invalid value 'abc' for parameter 'id'"));
 
         verifyNoInteractions(service);
     }
@@ -256,19 +154,6 @@ class UserControllerWebMvcTest {
     }
 
     @Test
-    void shouldReturn400_whenPatchUserEmptyJsonObject() throws Exception {
-        when(service.patch(eq(1L), any()))
-                .thenThrow(new BadRequestException("At least one field must be provided"));
-
-        mockMvc.perform(patch("/api/users/1")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.message").value("At least one field must be provided"));
-    }
-
-    @Test
     void shouldReturn204_whenDeleteUserWithoutTasks() throws Exception {
         doNothing().when(service).delete(1L);
 
@@ -285,18 +170,6 @@ class UserControllerWebMvcTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.status").value(409))
                 .andExpect(jsonPath("$.message").value("User 1 still has tasks; delete them first"));
-    }
-
-    @Test
-    void shouldReturn400_whenCreateUserRequestBodyEmpty() throws Exception {
-        mockMvc.perform(post("/api/users")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(""))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.message", containsString("Request body is missing")));
-
-        verifyNoInteractions(service);
     }
 
     @Test

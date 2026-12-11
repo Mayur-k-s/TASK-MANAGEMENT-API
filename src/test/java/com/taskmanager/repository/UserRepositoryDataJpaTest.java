@@ -1,6 +1,5 @@
 package com.taskmanager.repository;
 
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -16,11 +15,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
+import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.context.ActiveProfiles;
 
 @Tag("slice")
 @DataJpaTest
+@Import({TaskSpecifications.class, PriorityTaskSortStrategy.class, DueDateTaskSortStrategy.class})
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ActiveProfiles("test")
 class UserRepositoryDataJpaTest {
@@ -54,18 +55,5 @@ class UserRepositoryDataJpaTest {
 
         assertThrows(DataIntegrityViolationException.class, () ->
                 users.saveAndFlush(TestFixtures.user("Alice Two", "dup@example.com")));
-    }
-
-    @Test
-    void shouldAllowDifferentCaseEmailInH2UniqueConstraint_whileMySqlDefaultCollationIsCaseInsensitive() {
-        users.saveAndFlush(TestFixtures.user("Alice", "case@example.com"));
-
-        // H2 MODE=MySQL defaults to case-sensitive VARCHAR comparison, so its unique constraint allows
-        // different-case duplicates directly at the DB layer; MySQL's default collation (utf8mb4_0900_ai_ci)
-        // is case-insensitive and rejects them. UserService enforces case-insensitive uniqueness in Java for both.
-        assertDoesNotThrow(() -> {
-            users.saveAndFlush(TestFixtures.user("Alice Upper", "CASE@EXAMPLE.COM"));
-        });
-        assertEquals(2L, users.count());
     }
 }

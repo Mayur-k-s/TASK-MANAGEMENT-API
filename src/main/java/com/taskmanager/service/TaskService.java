@@ -10,17 +10,15 @@ import com.taskmanager.exception.unchecked.ResourceNotFoundException;
 import com.taskmanager.mapper.TaskMapper;
 import com.taskmanager.model.Task;
 import com.taskmanager.model.TaskPriority;
+import com.taskmanager.model.TaskSort;
 import com.taskmanager.model.TaskStatus;
 import com.taskmanager.model.User;
 import com.taskmanager.repository.TaskRepository;
-import com.taskmanager.repository.UserRepository;
 import java.time.Clock;
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,14 +28,21 @@ public class TaskService {
     private static final Logger log = LoggerFactory.getLogger(TaskService.class);
 
     private final TaskRepository tasks;
-    private final UserRepository users;
+    private final UserLookup userLookup;
     private final TaskMapper mapper;
+    private final TaskDueDateValidator dueDateValidator;
     private final Clock clock;
 
-    public TaskService(TaskRepository tasks, UserRepository users, TaskMapper mapper, Clock clock) {
+    public TaskService(
+            TaskRepository tasks,
+            UserLookup userLookup,
+            TaskMapper mapper,
+            TaskDueDateValidator dueDateValidator,
+            Clock clock) {
         this.tasks = tasks;
-        this.users = users;
+        this.userLookup = userLookup;
         this.mapper = mapper;
+        this.dueDateValidator = dueDateValidator;
         this.clock = clock;
     }
 
@@ -45,48 +50,56 @@ public class TaskService {
     @Transactional(readOnly = true)
     public List<TaskResponse> search(
             TaskStatus status, Long userId, TaskPriority priority, Boolean overdue, String sort) {
-        validateSort(sort);
-        Specification<Task> spec = TaskRepository.withFilters(
-                status, userId, priority, overdue, LocalDate.now(clock), sort);
-        return mapper.toResponseList(tasks.findAll(spec));
+        TaskSort parsedSort;
+        try {
+            parsedSort = TaskSort.fromQueryParam(sort);
+        } catch (IllegalArgumentException ex) {
+            throw new BadRequestException(ex.getMessage());
+        }
+        LocalDate today = LocalDate.now(clock);
+        List<Task> matching = tasks.findByFilters(status, userId, priority, overdue, today, parsedSort);
+        return mapper.toResponseList(matching, today);
     }
 
     @Transactional(readOnly = true)
     public TaskResponse getById(Long id) {
-        return mapper.toResponse(find(id));
+        return mapper.toResponse(find(id), LocalDate.now(clock));
     }
 
     @Transactional
     public CreateTaskResponse create(CreateTaskRequest request) {
-        validateDueDateNotPast(request.dueDate(), null);
-        User owner = findUser(request.userId());
+        LocalDate today = LocalDate.now(clock);
+        dueDateValidator.validateNotPast(request.dueDate(), null, today);
+        User owner = userLookup.findOrThrow(request.userId());
         Task saved = tasks.save(mapper.toEntity(request, owner));
         log.info("Created task id={}", saved.getId());
-        return mapper.toCreateResponse(saved);
+        return mapper.toCreateResponse(saved, today);
     }
 
     @Transactional
     public TaskResponse update(Long id, UpdateTaskRequest request) {
         Task existing = find(id);
-        validateDueDateNotPast(request.dueDate(), existing.getDueDate());
-        User owner = findUser(request.userId());
+        LocalDate today = LocalDate.now(clock);
+        dueDateValidator.validateNotPast(request.dueDate(), existing.getDueDate(), today);
+        User owner = userLookup.findOrThrow(request.userId());
         Task saved = tasks.save(mapper.applyUpdate(existing, request, owner));
-        return mapper.toResponse(saved);
+        return mapper.toResponse(saved, today);
     }
 
     /** Applies non-null fields from the PATCH request; rejects completely empty bodies. */
     @Transactional
     public TaskResponse patch(Long id, PatchTaskRequest request) {
-        List<String> changedFields = collectChangedFields(request);
+        List<String> changedFields = request.changedFields();
         if (changedFields.isEmpty()) {
             throw new BadRequestException("At least one field must be provided");
         }
         Task existing = find(id);
-        validateDueDateNotPast(request.dueDate(), existing.getDueDate());
-        User owner = request.userId() != null ? findUser(request.userId()) : null;
+        LocalDate today = LocalDate.now(clock);
+        dueDateValidator.validateNotPast(request.dueDate(), existing.getDueDate(), today);
+        User owner = request.userId() != null ? userLookup.findOrThrow(request.userId()) : null;
         Task saved = tasks.save(mapper.applyPatch(existing, request, owner));
         log.info("Patched task id={} fields={}", id, changedFields);
-        return mapper.toResponse(saved);
+        return mapper.toResponse(saved, today);
     }
 
     @Transactional
@@ -97,54 +110,5 @@ public class TaskService {
 
     private Task find(Long id) {
         return tasks.findById(id).orElseThrow(() -> new ResourceNotFoundException("Task", id));
-    }
-
-    private User findUser(Long userId) {
-        return users.findById(userId).orElseThrow(() -> new ResourceNotFoundException("User", userId));
-    }
-
-    /** Rejects a past dueDate unless it equals the existing stored date (allowing edits to overdue tasks). */
-    private void validateDueDateNotPast(LocalDate dueDate, LocalDate existingDueDate) {
-        if (dueDate == null) {
-            return;
-        }
-        if (dueDate.equals(existingDueDate)) {
-            return;
-        }
-        if (dueDate.isBefore(LocalDate.now(clock))) {
-            throw new BadRequestException("dueDate must not be in the past");
-        }
-    }
-
-    private void validateSort(String sort) {
-        if (sort == null || sort.isEmpty()) {
-            return;
-        }
-        if (!"priority".equals(sort) && !"dueDate".equals(sort)) {
-            throw new BadRequestException("sort must be priority or dueDate");
-        }
-    }
-
-    private List<String> collectChangedFields(PatchTaskRequest request) {
-        List<String> fields = new ArrayList<>();
-        if (request.title() != null) {
-            fields.add("title");
-        }
-        if (request.description() != null) {
-            fields.add("description");
-        }
-        if (request.status() != null) {
-            fields.add("status");
-        }
-        if (request.userId() != null) {
-            fields.add("userId");
-        }
-        if (request.dueDate() != null) {
-            fields.add("dueDate");
-        }
-        if (request.priority() != null) {
-            fields.add("priority");
-        }
-        return fields;
     }
 }

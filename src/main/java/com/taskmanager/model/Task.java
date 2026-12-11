@@ -112,4 +112,14 @@ public class Task {
     public void setPriority(TaskPriority priority) {
         this.priority = priority;
     }
+
+    /** Returns the stored priority, defaulting to MEDIUM if unset. */
+    public TaskPriority effectivePriority() {
+        return TaskPriority.orDefault(priority);
+    }
+
+    /** True when this task has a dueDate strictly before today and is not DONE. */
+    public boolean isOverdue(LocalDate today) {
+        return dueDate != null && dueDate.isBefore(today) && status != TaskStatus.DONE;
+    }
 }

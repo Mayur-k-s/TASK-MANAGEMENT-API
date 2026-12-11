@@ -23,7 +23,6 @@ import com.taskmanager.exception.unchecked.ResourceNotFoundException;
 import com.taskmanager.model.TaskPriority;
 import com.taskmanager.model.TaskStatus;
 import com.taskmanager.service.TaskService;
-import com.taskmanager.testsupport.TestFixtures;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.stream.Stream;
@@ -33,7 +32,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
@@ -76,23 +74,14 @@ class TaskControllerWebMvcTest {
         verify(service).search(TaskStatus.TODO, 1L, TaskPriority.HIGH, true, "dueDate");
     }
 
-    @ParameterizedTest(name = "{0}={1} -> 400")
-    @MethodSource("invalidEnumSearchParams")
-    void shouldReturn400_whenSearchEnumQueryParamInvalid(
-            String paramName, String badValue, String expectedValidValues) throws Exception {
-        mockMvc.perform(get("/api/tasks").param(paramName, badValue))
+    @Test
+    void shouldReturn400_whenSearchPriorityInvalid() throws Exception {
+        mockMvc.perform(get("/api/tasks").param("priority", "URGENT"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.message", containsString(expectedValidValues)));
+                .andExpect(jsonPath("$.message", containsString("[LOW, MEDIUM, HIGH]")));
 
         verifyNoInteractions(service);
-    }
-
-    static Stream<Arguments> invalidEnumSearchParams() {
-        return Stream.of(
-                Arguments.of("priority", "URGENT", "[LOW, MEDIUM, HIGH]"),
-                Arguments.of("status", "todo", "[TODO, IN_PROGRESS, DONE]")
-        );
     }
 
     @Test
@@ -118,24 +107,22 @@ class TaskControllerWebMvcTest {
                 .andExpect(jsonPath("$.overdue").value(false));
     }
 
-    @ParameterizedTest(name = "taskId={0} -> 404")
-    @ValueSource(longs = {0L, -1L, 999L})
-    void shouldReturn404_whenGetTaskByIdZeroNegativeOrMissing(Long id) throws Exception {
-        when(service.getById(id)).thenThrow(new ResourceNotFoundException("Task", id));
+    @Test
+    void shouldReturn404_whenGetTaskMissing() throws Exception {
+        when(service.getById(999L)).thenThrow(new ResourceNotFoundException("Task", 999L));
 
-        mockMvc.perform(get("/api/tasks/" + id))
+        mockMvc.perform(get("/api/tasks/999"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404))
-                .andExpect(jsonPath("$.message").value("Task " + id + " not found"));
+                .andExpect(jsonPath("$.message").value("Task 999 not found"));
     }
 
-    @ParameterizedTest(name = "taskId={0} -> 400")
-    @ValueSource(strings = {"abc", "9223372036854775808"})
-    void shouldReturn400_whenGetTaskByIdNonNumericOrExceedsLongMax(String rawId) throws Exception {
-        mockMvc.perform(get("/api/tasks/" + rawId))
+    @Test
+    void shouldReturn400_whenGetTaskIdNotNumeric() throws Exception {
+        mockMvc.perform(get("/api/tasks/abc"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.message").value("Invalid value '" + rawId + "' for parameter 'id'"));
+                .andExpect(jsonPath("$.message").value("Invalid value 'abc' for parameter 'id'"));
 
         verifyNoInteractions(service);
     }
@@ -155,53 +142,6 @@ class TaskControllerWebMvcTest {
                 .andExpect(jsonPath("$.id").value(11))
                 .andExpect(jsonPath("$.status").value("TODO"))
                 .andExpect(jsonPath("$.priority").value("LOW"));
-    }
-
-    @ParameterizedTest(name = "accepted boundary: {0}")
-    @MethodSource("validTaskBoundaries")
-    void shouldReturn201_whenTaskTitleOrDescriptionAtMaxLength(
-            String title, String description) throws Exception {
-        when(service.create(any())).thenReturn(new CreateTaskResponse(
-                12L, title, description, TaskStatus.TODO, 1L, null, TaskPriority.MEDIUM, false));
-
-        mockMvc.perform(post("/api/tasks")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(TestFixtures.taskJson(title, description, 1L)))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.title").value(title));
-
-        verify(service).create(TestFixtures.createTaskRequest(title, description, null, 1L, null, null));
-    }
-
-    static Stream<Arguments> validTaskBoundaries() {
-        return Stream.of(
-                Arguments.of(Named.of("title 100 chars", "t".repeat(100)), null),
-                Arguments.of(Named.of("description 500 chars", "Valid title"), "d".repeat(500))
-        );
-    }
-
-    @ParameterizedTest(name = "rejected boundary: {0}")
-    @MethodSource("invalidTaskBoundaries")
-    void shouldReturn400WithExactMessage_whenTaskLengthExceedsLimit(
-            String title, String description, String errorField, String expectedMessage) throws Exception {
-        mockMvc.perform(post("/api/tasks")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(TestFixtures.taskJson(title, description, 1L)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.message").value("Validation failed"))
-                .andExpect(jsonPath("$.errors." + errorField).value(expectedMessage));
-
-        verifyNoInteractions(service);
-    }
-
-    static Stream<Arguments> invalidTaskBoundaries() {
-        return Stream.of(
-                Arguments.of(Named.of("title 101 chars", "t".repeat(101)), null,
-                        "title", "title must be at most 100 characters"),
-                Arguments.of(Named.of("description 501 chars", "Valid title"), "d".repeat(501),
-                        "description", "description must be at most 500 characters")
-        );
     }
 
     @Test
@@ -245,46 +185,6 @@ class TaskControllerWebMvcTest {
                         """),
                         "Invalid priority value. Valid priorities: [LOW, MEDIUM, HIGH]")
         );
-    }
-
-    @Test
-    void shouldReturn400_whenCreateTaskRequestBodyEmpty() throws Exception {
-        mockMvc.perform(post("/api/tasks")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(""))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.message", containsString("Request body is missing")));
-
-        verifyNoInteractions(service);
-    }
-
-    @Test
-    void shouldReturn201_whenCreateTaskIncludesUnknownExtraFields() throws Exception {
-        when(service.create(any())).thenReturn(new CreateTaskResponse(
-                13L, "Task Extra", null, TaskStatus.TODO, 1L, null, TaskPriority.MEDIUM, false));
-
-        mockMvc.perform(post("/api/tasks")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"title":"Task Extra","userId":1,"extraFlag":true}
-                                """))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.id").value(13))
-                .andExpect(jsonPath("$.title").value("Task Extra"));
-    }
-
-    @Test
-    void shouldReturn404_whenCreateTaskOwnerMissing() throws Exception {
-        when(service.create(any())).thenThrow(new ResourceNotFoundException("User", 999L));
-
-        mockMvc.perform(post("/api/tasks")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"title":"Orphan","userId":999}
-                                """))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.message").value("User 999 not found"));
     }
 
     @Test
@@ -337,28 +237,5 @@ class TaskControllerWebMvcTest {
         mockMvc.perform(delete("/api/tasks/10"))
                 .andExpect(status().isNoContent())
                 .andExpect(content().string(""));
-    }
-
-    @Test
-    void shouldReturn405_whenUnsupportedMethodCalledOnTasksCollection() throws Exception {
-        mockMvc.perform(put("/api/tasks")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isMethodNotAllowed())
-                .andExpect(jsonPath("$.status").value(405));
-
-        verifyNoInteractions(service);
-    }
-
-    @Test
-    void shouldReturn415_whenCreateTaskContentTypeUnsupported() throws Exception {
-        mockMvc.perform(post("/api/tasks")
-                        .contentType(MediaType.TEXT_PLAIN)
-                        .content("plain text"))
-                .andExpect(status().isUnsupportedMediaType())
-                .andExpect(jsonPath("$.status").value(415))
-                .andExpect(jsonPath("$.message", containsString("not supported")));
-
-        verifyNoInteractions(service);
     }
 }

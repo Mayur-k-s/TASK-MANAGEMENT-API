@@ -19,7 +19,7 @@ import com.taskmanager.exception.unchecked.ResourceNotFoundException;
 import com.taskmanager.exception.unchecked.UserTaskConflictException;
 import com.taskmanager.mapper.UserMapper;
 import com.taskmanager.model.User;
-import com.taskmanager.repository.TaskRepository;
+import com.taskmanager.repository.TaskOwnershipQuery;
 import com.taskmanager.repository.UserRepository;
 import com.taskmanager.testsupport.TestFixtures;
 import java.util.List;
@@ -41,7 +41,10 @@ class UserServiceTest {
     private UserRepository users;
 
     @Mock
-    private TaskRepository tasks;
+    private UserLookup userLookup;
+
+    @Mock
+    private TaskOwnershipQuery tasks;
 
     @Mock
     private UserMapper mapper;
@@ -72,7 +75,7 @@ class UserServiceTest {
     @Test
     void shouldReturnUser_whenGetByIdExists() {
         UserResponse expected = new UserResponse(1L, "Alice", "alice@example.com");
-        when(users.findById(1L)).thenReturn(Optional.of(alice));
+        when(userLookup.findOrThrow(1L)).thenReturn(alice);
         when(mapper.toResponse(alice)).thenReturn(expected);
 
         UserResponse actual = service.getById(1L);
@@ -82,7 +85,7 @@ class UserServiceTest {
 
     @Test
     void shouldThrowNotFound_whenGetByIdMissing() {
-        when(users.findById(99L)).thenReturn(Optional.empty());
+        when(userLookup.findOrThrow(99L)).thenThrow(new ResourceNotFoundException("User", 99L));
 
         ResourceNotFoundException ex = assertThrows(ResourceNotFoundException.class, () -> service.getById(99L));
 
@@ -123,7 +126,7 @@ class UserServiceTest {
         UpdateUserRequest req = TestFixtures.updateUserRequest("Alice Updated", "ALICE@EXAMPLE.COM");
         User updated = TestFixtures.userWithId(1L, "Alice Updated", "ALICE@EXAMPLE.COM");
         UserResponse expected = new UserResponse(1L, "Alice Updated", "ALICE@EXAMPLE.COM");
-        when(users.findById(1L)).thenReturn(Optional.of(alice));
+        when(userLookup.findOrThrow(1L)).thenReturn(alice);
         when(users.findByEmailIgnoreCase("ALICE@EXAMPLE.COM")).thenReturn(Optional.of(alice));
         when(mapper.applyUpdate(alice, req)).thenReturn(updated);
         when(users.save(updated)).thenReturn(updated);
@@ -138,7 +141,7 @@ class UserServiceTest {
     @Test
     void shouldThrowNotFound_whenUpdateMissingUser() {
         UpdateUserRequest req = TestFixtures.updateUserRequest("Alice", "alice@example.com");
-        when(users.findById(99L)).thenReturn(Optional.empty());
+        when(userLookup.findOrThrow(99L)).thenThrow(new ResourceNotFoundException("User", 99L));
 
         ResourceNotFoundException ex = assertThrows(ResourceNotFoundException.class, () -> service.update(99L, req));
 
@@ -152,7 +155,7 @@ class UserServiceTest {
     void shouldThrowEmailConflict_whenUpdateUsesAnotherUsersEmail() {
         User bob = TestFixtures.userWithId(2L, "Bob", "bob@example.com");
         UpdateUserRequest req = TestFixtures.updateUserRequest("Alice", "BOB@example.com");
-        when(users.findById(1L)).thenReturn(Optional.of(alice));
+        when(userLookup.findOrThrow(1L)).thenReturn(alice);
         when(users.findByEmailIgnoreCase("BOB@example.com")).thenReturn(Optional.of(bob));
 
         EmailConflictException ex = assertThrows(EmailConflictException.class, () -> service.update(1L, req));
@@ -178,7 +181,7 @@ class UserServiceTest {
         PatchUserRequest req = TestFixtures.patchUserRequest("Alice B", null);
         User patched = TestFixtures.userWithId(1L, "Alice B", "alice@example.com");
         UserResponse expected = new UserResponse(1L, "Alice B", "alice@example.com");
-        when(users.findById(1L)).thenReturn(Optional.of(alice));
+        when(userLookup.findOrThrow(1L)).thenReturn(alice);
         when(mapper.applyPatch(alice, req)).thenReturn(patched);
         when(users.save(patched)).thenReturn(patched);
         when(mapper.toResponse(patched)).thenReturn(expected);
@@ -195,7 +198,7 @@ class UserServiceTest {
         PatchUserRequest req = TestFixtures.patchUserRequest("Alice B", "alice.new@example.com");
         User patched = TestFixtures.userWithId(1L, "Alice B", "alice.new@example.com");
         UserResponse expected = new UserResponse(1L, "Alice B", "alice.new@example.com");
-        when(users.findById(1L)).thenReturn(Optional.of(alice));
+        when(userLookup.findOrThrow(1L)).thenReturn(alice);
         when(users.findByEmailIgnoreCase("alice.new@example.com")).thenReturn(Optional.empty());
         when(mapper.applyPatch(alice, req)).thenReturn(patched);
         when(users.save(patched)).thenReturn(patched);
@@ -212,7 +215,7 @@ class UserServiceTest {
     void shouldThrowEmailConflict_whenPatchEmailBelongsToAnotherUser() {
         User bob = TestFixtures.userWithId(2L, "Bob", "bob@example.com");
         PatchUserRequest req = TestFixtures.patchUserRequest(null, "bob@example.com");
-        when(users.findById(1L)).thenReturn(Optional.of(alice));
+        when(userLookup.findOrThrow(1L)).thenReturn(alice);
         when(users.findByEmailIgnoreCase("bob@example.com")).thenReturn(Optional.of(bob));
 
         EmailConflictException ex = assertThrows(EmailConflictException.class, () -> service.patch(1L, req));
@@ -225,7 +228,7 @@ class UserServiceTest {
     @Test
     void shouldThrowNotFound_whenPatchMissingUser() {
         PatchUserRequest req = TestFixtures.patchUserRequest("Ghost", null);
-        when(users.findById(99L)).thenReturn(Optional.empty());
+        when(userLookup.findOrThrow(99L)).thenThrow(new ResourceNotFoundException("User", 99L));
 
         ResourceNotFoundException ex = assertThrows(ResourceNotFoundException.class, () -> service.patch(99L, req));
 
@@ -239,7 +242,7 @@ class UserServiceTest {
         PatchUserRequest req = TestFixtures.patchUserRequest(null, "ALICE@EXAMPLE.COM");
         User patched = TestFixtures.userWithId(1L, "Alice", "ALICE@EXAMPLE.COM");
         UserResponse expected = new UserResponse(1L, "Alice", "ALICE@EXAMPLE.COM");
-        when(users.findById(1L)).thenReturn(Optional.of(alice));
+        when(userLookup.findOrThrow(1L)).thenReturn(alice);
         when(users.findByEmailIgnoreCase("ALICE@EXAMPLE.COM")).thenReturn(Optional.of(alice));
         when(mapper.applyPatch(alice, req)).thenReturn(patched);
         when(users.save(patched)).thenReturn(patched);
@@ -253,7 +256,7 @@ class UserServiceTest {
 
     @Test
     void shouldDeleteUser_whenUserHasNoTasks() {
-        when(users.findById(1L)).thenReturn(Optional.of(alice));
+        when(userLookup.findOrThrow(1L)).thenReturn(alice);
         when(tasks.existsByUserId(1L)).thenReturn(false);
 
         service.delete(1L);
@@ -263,7 +266,7 @@ class UserServiceTest {
 
     @Test
     void shouldThrowNotFound_whenDeleteMissingUser() {
-        when(users.findById(99L)).thenReturn(Optional.empty());
+        when(userLookup.findOrThrow(99L)).thenThrow(new ResourceNotFoundException("User", 99L));
 
         ResourceNotFoundException ex = assertThrows(ResourceNotFoundException.class, () -> service.delete(99L));
 
@@ -274,7 +277,7 @@ class UserServiceTest {
 
     @Test
     void shouldThrowUserTaskConflict_whenDeleteUserStillHasTasks() {
-        when(users.findById(1L)).thenReturn(Optional.of(alice));
+        when(userLookup.findOrThrow(1L)).thenReturn(alice);
         when(tasks.existsByUserId(1L)).thenReturn(true);
 
         UserTaskConflictException ex = assertThrows(UserTaskConflictException.class, () -> service.delete(1L));
