@@ -1,8 +1,9 @@
 # Task Management API
 
-A Spring Boot REST API for managing users and the tasks assigned to them, persisted in a **MySQL** database using **Spring Data JPA** and **Hibernate**.
+A production-ready Spring Boot REST API for managing users and the tasks assigned to them, persisted in **MySQL** using **Spring Data JPA** and **Hibernate**, packaged with multi-stage **Docker**, tested with **100% JaCoCo line & branch coverage**, and deployed continuously to **Render** with **Aiven Cloud MySQL**.
 
-For a deep dive into execution traces, dependency injection, and Spring Boot concepts, see [MASTER_GUIDE.md](MASTER_GUIDE.md).
+- **Live API:** https://task-management-api-bza7.onrender.com (`/health`, `/api/users`, `/api/tasks`)
+- **Documentation:** [Architecture & Design Patterns](docs/design-patterns.md) · [SOLID Audit](docs/solid-audit.md) · [Concept Reference Guide](MASTER_GUIDE.md)
 
 ## Features
 
@@ -36,7 +37,123 @@ For a deep dive into execution traces, dependency injection, and Spring Boot con
 | JSON | Jackson 3 (`tools.jackson`) |
 | API Docs | SpringDoc OpenAPI / Swagger UI (`3.2.1`) |
 | Build | Maven / Maven Wrapper (`mvnw`) |
+| Containers | Docker multi-stage build (`maven:3.9.9-eclipse-temurin-21` -> `eclipse-temurin:21-jre-alpine`) |
+| Cloud Hosting | Render Web Service (`render.yaml`) + Aiven Cloud MySQL 8.4 (TLS `sslMode=REQUIRED`) |
+| CI / CD | GitHub Actions (`Commit`, `PR Title`, `Version`, `Coverage 100%`, `SonarQube`) + Render Auto-Deploy |
 | Test Tooling | JUnit 5, Mockito, MockMvc, H2, JaCoCo `0.8.16` (`146` test executions / `120` test methods), Postman Collection (`140` requests) |
+
+## Architecture & Data Flow
+
+### 1. System & Continuous Deployment Architecture
+
+```mermaid
+flowchart LR
+    DEV["Developer Push / PR"] -->|"PR Checks: Commit, Title, Version, Coverage, Sonar"| GH["GitHub Actions (main)"]
+    GH -->|"Auto-Deploy on main"| RND["Render Web Service (Docker / port 10000)"]
+    CLIENTS["Clients: Postman / Newman / curl / Web Apps"] -->|"HTTPS JSON (/api/**, /health)"| RND
+    RND -->|"JDBC + TLS (sslMode=REQUIRED)"| CLOUDDB["Aiven Cloud MySQL 8.4 (defaultdb)"]
+    LOCAL["Local Dev / Docker (port 8080)"] -->|"JDBC (.env)"| LOCALDB["Local MySQL 8/9 (taskdb)"]
+    TESTS["./mvnw clean verify"] -->|"Spring Test Profile (test)"| H2["In-Memory H2 (MySQL Mode)"]
+```
+
+### 2. End-to-End Request & Data Flow Across All Layers
+
+```mermaid
+flowchart TD
+    REQ["HTTP Request (JSON / Query / Path Params / Origin)"] --> WEB
+
+    subgraph WEB["Web & Validation Layer"]
+        FILTER["Embedded Tomcat (0.0.0.0:PORT) -> WebCorsConfig -> Jackson 3 & @Valid"]
+    end
+
+    subgraph CTRL["Controller Layer (DTOs & HTTP Only)"]
+        HC["HealthController (/health)"]
+        UC["UserController (/api/users)"]
+        TC["TaskController (/api/tasks)"]
+    end
+
+    subgraph SVC["Service Layer (@Transactional & Domain Rules)"]
+        DHS["DatabaseHealthService (isValid probe)"]
+        US["UserService"]
+        TS["TaskService (injectable Clock)"]
+        UL["UserLookup (404 check)"]
+        DDV["TaskDueDateValidator"]
+        PR["PatchRequest.requireChangedFields"]
+    end
+
+    subgraph MAP["Mapper Layer (DTO <-> Entity)"]
+        UM["UserMapper (trim name, User <-> UserResponse/CreateUserResponse)"]
+        TM["TaskMapper (TODO/MEDIUM defaults, Task.isOverdue -> TaskResponse)"]
+    end
+
+    subgraph REPO["Repository & Criteria Layer"]
+        UR["UserRepository (findByEmailIgnoreCase)"]
+        TOQ["TaskOwnershipQuery (existsByUserId)"]
+        TR["TaskRepository (JpaRepository + Custom + SpecificationExecutor)"]
+        TRI["TaskRepositoryImpl (JOIN FETCH User + Strategy Registry)"]
+        SPEC["TaskSpecifications (withFilters non-null predicates)"]
+        STRAT["TaskSortStrategy (PrioritySort / DueDateSort)"]
+    end
+
+    subgraph DB["Persistence Layer"]
+        HIKARI["Hibernate ORM 7 + HikariCP Pool"]
+        MYSQL["MySQL 8/9 (users & tasks tables, FK user_id)"]
+    end
+
+    subgraph ERRH["Cross-Cutting Error Handling"]
+        ERR["GlobalExceptionHandler (@RestControllerAdvice)"]
+        ERES["JSON Error Response (400 / 404 / 405 / 409 / 415 / 503 / 500)"]
+    end
+
+    RES["HTTP JSON Response (200 / 201 / 204 / 503)"]
+
+    FILTER -->|"Valid Request DTO / Query Args"| CTRL
+    FILTER -.->|"Validation / Malformed JSON / Bad Param / CORS"| ERR
+
+    HC --> DHS
+    UC --> US
+    TC --> TS
+
+    US --> UL
+    US --> TOQ
+    US --> PR
+    TS --> UL
+    TS --> DDV
+    TS --> PR
+
+    US <-->|"Entity <-> DTO"| UM
+    TS <-->|"Entity <-> DTO"| TM
+
+    UL --> UR
+    US --> UR
+    TOQ --> TR
+    TS --> TR
+    TR --> TRI
+    TRI --> SPEC
+    TRI --> STRAT
+
+    UR --> HIKARI
+    TRI --> HIKARI
+    DHS --> HIKARI
+    HIKARI <-->|"JDBC / SQL"| MYSQL
+
+    UM -->|"UserResponse / CreateUserResponse"| RES
+    TM -->|"TaskResponse (priority, dueDate, overdue)"| RES
+    DHS -->|"200 UP / 503 DOWN"| RES
+
+    SVC -.->|"BadRequest / NotFound / Conflict"| ERR
+    HIKARI -.->|"DataIntegrity (409) / Connection Failure (503)"| ERR
+    ERR --> ERES
+```
+
+### 3. Design & Layer Decisions
+
+- **JPA `@Entity` classes (`User`, `Task`):** Replaced Java records because JPA requires non-final entities with a `protected` no-argument constructor and managed identity (`@GeneratedValue(strategy = GenerationType.IDENTITY)`). Enums (`TaskStatus`, `TaskPriority`) are stored with `@Enumerated(EnumType.STRING)` rather than ordinals so adding/reordering values cannot corrupt rows.
+- **`LAZY` `@ManyToOne` relationship:** `Task.user` uses `@ManyToOne(fetch = FetchType.LAZY, optional = false)` joined via `user_id` (`nullable = false`), with no `@OneToMany` collection on `User`. This avoids unintended eager graph loading while still enforcing foreign-key integrity at the database level.
+- **Spring Data JPA repositories & DB-side search:** `UserRepository` (`findByEmailIgnoreCase`) and `TaskRepository` (`TaskRepositoryCustom` / `TaskRepositoryImpl`, `TaskOwnershipQuery`, `JpaSpecificationExecutor`) push filtering (`TaskSpecifications`) and sorting (`TaskSortStrategy` `CASE` expressions for `priority` ranking `HIGH -> MEDIUM -> LOW` and null-last `dueDate` ordering) into MySQL SQL queries, with `JOIN FETCH` on `Task.user` in `findByFilters` and `@EntityGraph(attributePaths = "user")` on `findById` to prevent N+1 SQL statements.
+- **Transactions & `open-in-view=false`:** Write service methods use `@Transactional` and read methods use `@Transactional(readOnly = true)`, completing entity-to-DTO mapping inside the transaction boundary so DB connections are released before JSON serialization.
+- **Database failure & constraint mapping:** `GlobalExceptionHandler` translates database constraint violations (`DataIntegrityViolationException`) into `409 Conflict` and runtime connection/transaction failures (`DataAccessResourceFailureException`, `CannotCreateTransactionException`) into `503 Service Unavailable` without exposing SQL or connection strings.
+- **Avoiding circular dependencies:** `TaskService` depends on `TaskRepository` and `UserLookup` (`UserRepository`), while `UserService` depends on `UserRepository`, `UserLookup`, and the narrow `TaskOwnershipQuery` slice rather than services injecting each other. See [docs/design-patterns.md](docs/design-patterns.md) for all six documented patterns.
 
 ## Getting Started
 
@@ -89,9 +206,14 @@ cp .env.example .env
 `.env.example`:
 
 ```dotenv
+# Copy to .env for local development (.env is git-ignored; never commit real secrets)
+# Local MySQL (leave DB_URL unset to default to jdbc:mysql://localhost:3306/${DB_NAME})
+# Cloud MySQL example: DB_URL=jdbc:mysql://your-host:3306/taskdb?sslMode=REQUIRED&serverTimezone=UTC
 DB_NAME=taskdb
 DB_USERNAME=taskuser
 DB_PASSWORD=change_me
+# PORT=8080
+# CORS_ALLOWED_ORIGINS=http://localhost:3000,http://localhost:8080
 ```
 
 Load the environment variables into your shell before starting the app:
@@ -143,19 +265,57 @@ Compile check:
 ./mvnw -q compile
 ```
 
-Run tests and full coverage check (`mvn clean verify` uses H2 in-memory with no MySQL or `.env` needed; see [Testing](#testing) below):
+Run tests and full coverage check (`./mvnw clean verify` uses H2 in-memory with no MySQL or `.env` needed; see [Testing](#testing) below):
 
 ```bash
 ./mvnw clean verify
 ```
 
+## Docker & Cloud Deployment (Render + Cloud MySQL)
+
+### Run Locally with Docker
+
+Build the multi-stage Java 21 image (this runs `./mvnw -B clean verify` inside the builder stage):
+
+```bash
+docker build -t task-management-api:local .
+```
+
+Run the container against a MySQL database (`SPRING_PROFILES_ACTIVE=prod` is enabled by default in `Dockerfile`, binding to `0.0.0.0:${PORT:-8080}`):
+
+```bash
+docker run --rm -p 10000:10000 \
+  -e PORT=10000 \
+  -e DB_URL="jdbc:mysql://host.docker.internal:3306/taskdb?allowPublicKeyRetrieval=true&useSSL=false" \
+  -e DB_NAME=taskdb \
+  -e DB_USERNAME=taskuser \
+  -e DB_PASSWORD="your_password" \
+  -e CORS_ALLOWED_ORIGINS="http://localhost:3000,http://localhost:8080" \
+  task-management-api:local
+```
+
+### Environment Variables
+
+| Variable | Required | Default (Local / Prod) | Purpose |
+|---|---|---|---|
+| `DB_URL` | Cloud MySQL | `jdbc:mysql://localhost:3306/${DB_NAME:taskdb}` | Full JDBC URL (set with `?sslMode=REQUIRED&serverTimezone=UTC` for cloud MySQL) |
+| `DB_NAME` | Local | `taskdb` | Schema name used when `DB_URL` is omitted |
+| `DB_USERNAME` | Yes (or default) | `taskuser` | Database user |
+| `DB_PASSWORD` | **Yes** (no default) | *(fails startup if missing)* | Database password |
+| `PORT` | Injected by Render | `8080` | HTTP server port (`server.address=0.0.0.0`) |
+| `SPRING_PROFILES_ACTIVE` | Prod / Docker | `default` locally / `prod` in Docker | Activates `application-prod.properties` (stdout logging, pool size `5`, graceful shutdown) |
+| `CORS_ALLOWED_ORIGINS` | Optional | `http://localhost:3000,http://localhost:8080` | Comma-separated allowed browser origins for `/api/**` |
+| `SPRINGDOC_ENABLED` | Optional | `true` locally / `false` in `prod` | Enables `/swagger-ui.html` and `/v3/api-docs` in production when set to `true` |
+
+### Continuous Deployment on Render
+
+- [render.yaml](render.yaml) configures a Docker Web Service (`healthCheckPath: /health`, `SPRING_PROFILES_ACTIVE=prod`) backed by an external Cloud MySQL 8.4 database (deployed on **Aiven MySQL**, connecting over TLS `sslMode=REQUIRED`).
+- On every PR to `main`, GitHub Actions enforces [commit-check.yml](.github/workflows/commit-check.yml), [pr-title-check.yml](.github/workflows/pr-title-check.yml), [version-check.yml](.github/workflows/version-check.yml), [coverage.yml](.github/workflows/coverage.yml) (`100%` JaCoCo line/branch gate), and [sonarqube.yml](.github/workflows/sonarqube.yml).
+- Merging or pushing to `main` triggers Render's **Auto-Deploy**, rebuilds [Dockerfile](Dockerfile), checks `GET /health` (`200 {"database":"UP","status":"UP"}`), and updates https://task-management-api-bza7.onrender.com.
+
 ## Database Schema & Production Note
 
-Hibernate automatically creates and updates the `users` and `tasks` tables on startup because `src/main/resources/application.properties` sets:
-
-```properties
-spring.jpa.hibernate.ddl-auto=update
-```
+Hibernate creates and updates the `users` and `tasks` tables on startup (`spring.jpa.hibernate.ddl-auto=${JPA_DDL_AUTO:update}` in [application.properties](src/main/resources/application.properties) and [application-prod.properties](src/main/resources/application-prod.properties)).
 
 This is convenient for local development, **not** recommended for production because `ddl-auto=update` cannot safely track renames, drops, rollback history, or data backfills. In production, set `spring.jpa.hibernate.ddl-auto=validate` (or `none`) and manage schema changes explicitly with versioned SQL migrations such as **Flyway** or **Liquibase**.
 
@@ -176,7 +336,7 @@ This is convenient for local development, **not** recommended for production bec
 
 ## Swagger UI & OpenAPI Docs
 
-Once the application is running, interactive API documentation is available automatically:
+When running locally (or on Render with `SPRINGDOC_ENABLED=true`; disabled by default under the `prod` profile in [application-prod.properties](src/main/resources/application-prod.properties)), interactive API documentation is available at:
 
 - **Swagger UI:** http://localhost:8080/swagger-ui.html
 - **OpenAPI 3.1 JSON:** http://localhost:8080/v3/api-docs
@@ -188,6 +348,10 @@ Jakarta Bean Validation rules (`required`, `maxLength`, `format`, `pattern`) are
 
 ```text
 task-management-api/
+├── .github/workflows/                   # Commit, PR title, version check, 100% coverage & SonarQube CI
+├── docs/
+│   ├── design-patterns.md               # Verification & documentation of the 6 core design patterns
+│   └── solid-audit.md                   # SOLID audit report
 ├── pom.xml
 ├── Dockerfile
 ├── .dockerignore
@@ -383,6 +547,7 @@ Other API errors (`404`, `409`, `400`, `405`, `415`):
 - Invalid path/query parameter types (e.g. `/api/users/abc`, `?status=FINISHED`, `?priority=URGENT`) or invalid `sort` values return `400 Bad Request`.
 - Unsupported HTTP methods (e.g. `PATCH /api/users` on the collection path) return `405 Method Not Allowed`, and unsupported `Content-Type` headers return `415 Unsupported Media Type`.
 - Database constraint violations (`DataIntegrityViolationException`) return `409 Conflict` with `"Request conflicts with existing data"`.
+- Runtime database outages (`DataAccessResourceFailureException`, `CannotCreateTransactionException`) return `503 Service Unavailable` with `"Database is temporarily unavailable"`.
 - Unexpected server failures return `500 Internal Server Error`.
 
 ## Example Requests
@@ -431,11 +596,17 @@ curl -X DELETE http://localhost:8080/api/users/1
 
 ## Postman
 
-1. Start MySQL and ensure `.env` is loaded in your terminal (`set -a; source .env; set +a`).
-2. Start the application (`./mvnw spring-boot:run`).
-3. Import `postman/Task-Management-API.postman_collection.json` into Postman.
-4. Confirm the `baseUrl` collection variable is `http://localhost:8080`.
-5. Run the **entire collection** in order using the Collection Runner.
+### Option 1: Postman Desktop Runner
+1. Import [postman/Task-Management-API.postman_collection.json](postman/Task-Management-API.postman_collection.json) into Postman.
+2. Set the `baseUrl` collection variable to `http://localhost:8080` (for local `./mvnw spring-boot:run`) or `https://task-management-api-bza7.onrender.com` (for Render).
+3. Run the **entire collection** in order using the Collection Runner.
+
+### Option 2: Newman CLI
+```bash
+npx --yes newman run postman/Task-Management-API.postman_collection.json \
+  --env-var "baseUrl=https://task-management-api-bza7.onrender.com" \
+  --delay-request 100
+```
 
 The collection contains **140 requests** across 4 folders:
 - **1. Users - Main & Edge Cases** (16 requests): create, whitespace trimming & Unicode letters, 100/254 boundary lengths, list, get, `PUT`/`PATCH` (including email case changes), delete without tasks, verify `404`.
@@ -499,7 +670,7 @@ mvn test -Dtest=TaskServiceTest
 mvn test -Dgroups=unit
 ```
 
-*(Java 27 note: `pom.xml` configures `maven-surefire-plugin` with `@{argLine} -javaagent:...mockito-core-...jar` so Mockito works without dynamic self-attachment while keeping the JaCoCo agent intact.)*
+*(Java 21 / Surefire note: `pom.xml` sets `<java.version>21</java.version>` and configures `maven-surefire-plugin` with `@{argLine} -javaagent:...mockito-core-...jar` so Mockito works cleanly alongside the JaCoCo agent even on newer local JDKs such as JDK 27.)*
 
 ### Reading the JaCoCo Coverage Report
 1. Run `mvn test` or `mvn clean verify`.
@@ -519,24 +690,6 @@ mvn test -Dgroups=unit
 ### Adding a New Test & Database Note
 - Pick the matching layer (`unit`, `slice`, or `integration`), tag the class with `@Tag(...)`, use helpers from `src/test/java/com/taskmanager/testsupport/TestFixtures.java`, activate `@ActiveProfiles("test")` for any Spring test, and verify with `mvn clean verify`.
 - Tests run against **H2 in MySQL mode** (`src/test/resources/application-test.properties`) for speed and zero external setup. H2 can behave slightly differently from real MySQL 8/9 (for example DDL/collation/function quirks); using **Testcontainers** with a real MySQL container is a natural future improvement.
-
-## Architecture & Design Decisions
-
-```text
-HTTP Request
-    -> Controller (HTTP routing & @Valid DTOs)
-    -> Service (@Transactional business rules, ownership checks & Clock date validation)
-    -> Mapper (DTO <-> Entity conversion, defaults & computed overdue)
-    -> Repository (Spring Data JPA / JpaSpecificationExecutor)
-    -> MySQL (users & tasks tables via Hibernate + HikariCP)
-```
-
-- **JPA `@Entity` classes (`User`, `Task`):** Replaced Java records because JPA requires non-final entities with a `protected` no-argument constructor and managed identity (`@GeneratedValue(strategy = GenerationType.IDENTITY)`). Enums (`TaskStatus`, `TaskPriority`) are stored with `@Enumerated(EnumType.STRING)` rather than ordinals so adding/reordering values cannot corrupt rows.
-- **`LAZY` `@ManyToOne` relationship:** `Task.user` uses `@ManyToOne(fetch = FetchType.LAZY, optional = false)` joined via `user_id` (`nullable = false`), with no `@OneToMany` collection on `User`. This avoids unintended eager graph loading while still enforcing foreign-key integrity at the database level.
-- **Spring Data JPA repositories & DB-side search:** `UserRepository` (`findByEmailIgnoreCase`) and `TaskRepository` (`TaskRepositoryCustom` / `TaskRepositoryImpl`, `TaskOwnershipQuery`, `JpaSpecificationExecutor`) push all filtering (`TaskSpecifications`) and sorting (`TaskSortStrategy` `CASE` expressions for `priority` ranking `HIGH -> MEDIUM -> LOW` and null-last `dueDate` ordering) into MySQL SQL queries, with `JOIN FETCH` on `Task.user` in `findByFilters` and `@EntityGraph(attributePaths = "user")` on `findById` to avoid N+1 SQL statements.
-- **Transactions & `open-in-view=false`:** Write service methods use `@Transactional` and read methods use `@Transactional(readOnly = true)`, with entity-to-DTO mapping completed inside the transaction boundary so the connection is not held open during HTTP serialization.
-- **`DataIntegrityViolationException` handling:** `GlobalExceptionHandler` translates database constraint violations into `409 Conflict` without exposing SQL details.
-- **Avoiding circular dependencies:** `TaskService` injects `UserLookup` (`UserRepository`) and `UserService` injects `TaskOwnershipQuery` (`TaskRepository`) directly rather than the two services injecting each other.
 
 ## Limitations
 
