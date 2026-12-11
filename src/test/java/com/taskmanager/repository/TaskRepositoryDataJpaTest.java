@@ -12,6 +12,9 @@ import com.taskmanager.model.TaskStatus;
 import com.taskmanager.model.User;
 import com.taskmanager.testsupport.TestFixtures;
 import jakarta.persistence.EntityManagerFactory;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
@@ -160,6 +163,47 @@ class TaskRepositoryDataJpaTest {
                         assertEquals(1L, stats.getPrepareStatementCount());
                 } finally {
                         stats.setStatisticsEnabled(previous);
+                }
+        }
+
+        @Test
+        void shouldMatchJavaIsOverdueAcrossAllDateAndStatusCombinations_whenFilteringOverdue() {
+                List<LocalDate> dates = Arrays.asList(
+                                null, TestFixtures.YESTERDAY, TestFixtures.TODAY, TestFixtures.TOMORROW);
+                List<Task> matrix = new ArrayList<>();
+                for (LocalDate dueDate : dates) {
+                        for (TaskStatus status : TaskStatus.values()) {
+                                matrix.add(tasks.save(TestFixtures.task(
+                                                status + "-" + dueDate, null, status, charlie,
+                                                dueDate, TaskPriority.MEDIUM)));
+                        }
+                }
+                em.flush();
+                em.clear();
+
+                List<Task> sqlOverdue = tasks.findByFilters(
+                                null, charlie.getId(), null, true, TestFixtures.TODAY, null);
+                List<Task> sqlNotOverdue = tasks.findByFilters(
+                                null, charlie.getId(), null, false, TestFixtures.TODAY, null);
+
+                List<Long> expectedOverdueIds = matrix.stream()
+                                .filter(t -> t.isOverdue(TestFixtures.TODAY))
+                                .map(Task::getId)
+                                .toList();
+                List<Long> expectedNotOverdueIds = matrix.stream()
+                                .filter(t -> !t.isOverdue(TestFixtures.TODAY))
+                                .map(Task::getId)
+                                .toList();
+
+                assertEquals(2, expectedOverdueIds.size());
+                assertEquals(10, expectedNotOverdueIds.size());
+                assertEquals(expectedOverdueIds, sqlOverdue.stream().map(Task::getId).toList());
+                assertEquals(expectedNotOverdueIds, sqlNotOverdue.stream().map(Task::getId).toList());
+                for (Task task : matrix) {
+                        boolean inSqlOverdue = sqlOverdue.stream().anyMatch(r -> r.getId().equals(task.getId()));
+                        boolean inSqlNotOverdue = sqlNotOverdue.stream().anyMatch(r -> r.getId().equals(task.getId()));
+                        assertEquals(task.isOverdue(TestFixtures.TODAY), inSqlOverdue);
+                        assertEquals(!task.isOverdue(TestFixtures.TODAY), inSqlNotOverdue);
                 }
         }
 }
