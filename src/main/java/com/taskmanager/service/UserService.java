@@ -5,7 +5,6 @@ import com.taskmanager.dto.request.PatchUserRequest;
 import com.taskmanager.dto.request.UpdateUserRequest;
 import com.taskmanager.dto.response.CreateUserResponse;
 import com.taskmanager.dto.response.UserResponse;
-import com.taskmanager.exception.unchecked.BadRequestException;
 import com.taskmanager.exception.unchecked.EmailConflictException;
 import com.taskmanager.exception.unchecked.UserTaskConflictException;
 import com.taskmanager.mapper.UserMapper;
@@ -67,10 +66,7 @@ public class UserService {
     /** Applies non-null fields from the PATCH request; rejects completely empty bodies. */
     @Transactional
     public UserResponse patch(Long id, PatchUserRequest request) {
-        List<String> changedFields = request.changedFields();
-        if (changedFields.isEmpty()) {
-            throw new BadRequestException("At least one field must be provided");
-        }
+        List<String> changedFields = request.requireChangedFields();
         User existing = userLookup.findOrThrow(id);
         if (request.email() != null) {
             checkEmailNotTaken(request.email(), id);

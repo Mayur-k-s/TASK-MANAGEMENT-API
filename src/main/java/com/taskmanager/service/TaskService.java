@@ -89,10 +89,7 @@ public class TaskService {
     /** Applies non-null fields from the PATCH request; rejects completely empty bodies. */
     @Transactional
     public TaskResponse patch(Long id, PatchTaskRequest request) {
-        List<String> changedFields = request.changedFields();
-        if (changedFields.isEmpty()) {
-            throw new BadRequestException("At least one field must be provided");
-        }
+        List<String> changedFields = request.requireChangedFields();
         Task existing = find(id);
         LocalDate today = LocalDate.now(clock);
         dueDateValidator.validateNotPast(request.dueDate(), existing.getDueDate(), today);
