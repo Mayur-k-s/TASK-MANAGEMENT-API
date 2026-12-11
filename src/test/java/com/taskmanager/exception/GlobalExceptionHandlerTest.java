@@ -18,6 +18,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.core.MethodParameter;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpInputMessage;
 import org.springframework.http.HttpMethod;
@@ -26,6 +27,7 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.mock.http.MockHttpInputMessage;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.validation.FieldError;
 import org.springframework.web.ErrorResponseException;
@@ -148,6 +150,22 @@ class GlobalExceptionHandlerTest {
 
         assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
         assertEquals(Map.of("status", 409, "message", "Request conflicts with existing data"), response.getBody());
+    }
+
+    @ParameterizedTest(name = "db failure: {0}")
+    @MethodSource("databaseFailures")
+    void shouldReturn503ServiceUnavailable_whenDatabaseConnectionFails(RuntimeException exception) {
+        ResponseEntity<Map<String, Object>> response = handler.handleDatabaseUnavailable(exception);
+
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, response.getStatusCode());
+        assertEquals(Map.of("status", 503, "message", "Database is temporarily unavailable"), response.getBody());
+    }
+
+    static Stream<Arguments> databaseFailures() {
+        return Stream.of(
+                Arguments.of(new DataAccessResourceFailureException("Communications link failure")),
+                Arguments.of(new CannotCreateTransactionException("Could not open JPA EntityManager for transaction"))
+        );
     }
 
     @ParameterizedTest(name = "ErrorResponse status={1}")

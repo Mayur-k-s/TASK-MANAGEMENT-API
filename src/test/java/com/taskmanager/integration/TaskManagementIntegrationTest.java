@@ -250,6 +250,14 @@ class TaskManagementIntegrationTest {
         assertEquals("recreate@example.com", users.findById(recreatedId).orElseThrow().getEmail());
     }
 
+    @Test
+    void shouldReturnUpHealthStatus_whenDatabaseIsReachable() throws Exception {
+        mockMvc.perform(get("/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"))
+                .andExpect(jsonPath("$.database").value("UP"));
+    }
+
     private long createUserViaHttp(String name, String email) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/users")
                         .contentType(MediaType.APPLICATION_JSON)
