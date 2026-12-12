@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<link rel="icon" href="data:,">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Task Manager</title>
+<style>
+  :root {
+    --bg: #f4f5f7;
+    --card: #ffffff;
+    --text: #1f2937;
+    --muted: #6b7280;
+    --border: #e5e7eb;
+    --primary: #2563eb;
+    --primary-hover: #1d4ed8;
+    --danger: #dc2626;
+    --secondary: #4b5563;
+    --ok: #16a34a;
+  }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, sans-serif; margin: 0; padding: 20px; background: var(--bg); color: var(--text); }
+  .topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+  h1 { margin: 0; font-size: 24px; }
+  h2 { margin: 0 0 12px; font-size: 18px; }
+  .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .pill { font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: #e5e7eb; color: #374151; }
+  .pill.up { background: #dcfce7; color: #166534; }
+  .pill.down { background: #fee2e2; color: #991b1b; }
+  .grid { display: grid; grid-template-columns: 1fr 2fr; gap: 16px; align-items: start; }
+  @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
+  section { background: var(--card); border-radius: 10px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+  form.stack { display: grid; gap: 8px; margin-bottom: 14px; }
+  .row-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .row-fields-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  @media (max-width: 600px) { .row-fields, .row-fields-3 { grid-template-columns: 1fr; } }
+  input, select, button { font: inherit; font-size: 14px; padding: 7px 9px; border: 1px solid #d1d5db; border-radius: 6px; }
+  input, select { background: #fff; color: var(--text); width: 100%; }
+  button { background: var(--primary); color: #fff; border: none; cursor: pointer; font-weight: 500; white-space: nowrap; }
+  button:hover { background: var(--primary-hover); }
+  button.sec { background: var(--secondary); padding: 6px 10px; font-size: 13px; }
+  button.sec:hover { background: #374151; }
+  button.del { background: var(--danger); padding: 5px 10px; font-size: 13px; }
+  button.del:hover { background: #b91c1c; }
+  button.warn { background: #d97706; padding: 6px 10px; font-size: 13px; }
+  button.warn:hover { background: #b45309; }
+  .row { display: flex; flex-direction: column; gap: 8px; padding: 10px 0; border-top: 1px solid #eee; }
+  .row-main { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
+  .grow { flex: 1; min-width: 180px; }
+  .controls { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .controls select { width: auto; padding: 5px 8px; font-size: 13px; }
+  .edit-box { display: grid; gap: 8px; padding: 10px; background: #f9fafb; border: 1px solid var(--border); border-radius: 8px; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .filters { display: flex; gap: 8px; margin: 6px 0 12px; flex-wrap: wrap; }
+  .filters select { width: auto; flex: 1; min-width: 130px; }
+  .badges { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+  .badge { font-size: 11px; font-weight: 600; background: #e5e7eb; color: #374151; border-radius: 999px; padding: 2px 8px; }
+  .badge.high { background: #fee2e2; color: #991b1b; }
+  .badge.medium { background: #fef3c7; color: #92400e; }
+  .badge.low { background: #dbeafe; color: #1e40af; }
+  .badge.overdue { background: #dc2626; color: #ffffff; }
+  .badge.date { background: #f3f4f6; color: #4b5563; }
+  #log { margin-top: 10px; font-family: ui-monospace, monospace; font-size: 12px; max-height: 280px; overflow: auto; }
+  .entry { padding: 7px 9px; border-left: 4px solid; margin-bottom: 6px; background: #fafafa; white-space: pre-wrap; word-break: break-word; border-radius: 4px; }
+  .ok { border-color: var(--ok); }
+  .err { border-color: var(--danger); }
+  a.link-btn { display: inline-block; text-decoration: none; font-size: 13px; padding: 6px 10px; border-radius: 6px; background: #e5e7eb; color: #1f2937; font-weight: 500; }
+  a.link-btn:hover { background: #d1d5db; }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div>
+    <h1>Task Manager</h1>
+    <div class="muted">Spring Boot REST API · MySQL · PATCH / Priority / Due Date / Filtering &amp; Sorting</div>
+  </div>
+  <div class="actions">
+    <span id="healthPill" class="pill">DB: checking...</span>
+    <button type="button" class="sec" id="checkHealthBtn">Check /health</button>
+    <button type="button" class="sec" id="refreshAllBtn">Refresh all</button>
+    <a class="link-btn" href="/swagger-ui.html" target="_blank" rel="noopener">Swagger UI</a>
+  </div>
+</div>
+
+<div class="grid">
+  <!-- USERS -->
+  <section>
+    <h2>Users</h2>
+    <form id="userForm" class="stack">
+      <input id="userName" placeholder="Name (letters required, trimmed)">
+      <input id="userEmail" placeholder="Email (unique, case-insensitive)">
+      <div class="controls">
+        <button type="submit">Add user (POST)</button>
+        <button type="button" class="warn" id="testEmptyUserPatchBtn">Test PATCH {}</button>
+      </div>
+    </form>
+    <div id="userList"></div>
+  </section>
+
+  <!-- TASKS -->
+  <section>
+    <h2>Tasks</h2>
+    <form id="taskForm" class="stack">
+      <div class="row-fields">
+        <input id="taskTitle" placeholder="Title (required, max 100)">
+        <input id="taskDesc" placeholder="Description (optional, max 500)">
+      </div>
+      <div class="row-fields-3">
+        <select id="taskStatus">
+          <option value="">Status (default: TODO)</option>
+          <option value="TODO">TODO</option>
+          <option value="IN_PROGRESS">IN_PROGRESS</option>
+          <option value="DONE">DONE</option>
+        </select>
+        <select id="taskPriority">
+          <option value="">Priority (default: MEDIUM)</option>
+          <option value="HIGH">HIGH</option>
+          <option value="MEDIUM">MEDIUM</option>
+          <option value="LOW">LOW</option>
+        </select>
+        <input id="taskDueDate" type="date" title="Optional due date (today or future on create)">
+      </div>
+      <div class="row-fields">
+        <select id="taskUser"></select>
+        <button type="submit">Add task (POST)</button>
+      </div>
+    </form>
+
+    <div class="muted">Search, filter &amp; sort tasks (<code>GET /api/tasks</code>):</div>
+    <div class="filters">
+      <select id="filterStatus" title="Filter by status">
+        <option value="">All statuses</option>
+        <option value="TODO">TODO</option>
+        <option value="IN_PROGRESS">IN_PROGRESS</option>
+        <option value="DONE">DONE</option>
+      </select>
+      <select id="filterUser" title="Filter by owner"></select>
+      <select id="filterPriority" title="Filter by priority">
+        <option value="">All priorities</option>
+        <option value="HIGH">HIGH</option>
+        <option value="MEDIUM">MEDIUM</option>
+        <option value="LOW">LOW</option>
+      </select>
+      <select id="filterOverdue" title="Filter by overdue">
+        <option value="">All overdue states</option>
+        <option value="true">Overdue only (true)</option>
+        <option value="false">Not overdue (false)</option>
+      </select>
+      <select id="sortTasks" title="Sort order">
+        <option value="">Sort: default (id asc)</option>
+        <option value="priority">Sort: priority (HIGH -&gt; LOW)</option>
+        <option value="dueDate">Sort: dueDate (soonest, nulls last)</option>
+      </select>
+      <button type="button" class="sec" id="resetFiltersBtn">Reset</button>
+    </div>
+    <div id="taskList"></div>
+  </section>
+</div>
+
+<section id="logBox" style="margin-top:16px">
+  <div class="topbar" style="margin-bottom:6px">
+    <div>
+      <h2 style="margin:0">What the API answered</h2>
+      <div class="muted">Live HTTP trace for POST / GET / PUT / PATCH / DELETE. Green = 2xx, red = 4xx/5xx error rules.</div>
+    </div>
+    <button type="button" class="sec" id="clearLogBtn">Clear log</button>
+  </div>
+  <div id="log"></div>
+</section>
+
+<script>
+const STATUSES = ['TODO', 'IN_PROGRESS', 'DONE'];
+const PRIORITIES = ['HIGH', 'MEDIUM', 'LOW'];
+let users = [];
+
+async function api(method, url, body) {
+  const options = { method, headers: {} };
+  if (body !== undefined) {
+    options.headers['Content-Type'] = 'application/json';
+    options.body = JSON.stringify(body);
+  }
+
+  let res;
+  let data = null;
+  try {
+    res = await fetch(url, options);
+    const text = await res.text();
+    data = text ? JSON.parse(text) : null;
+  } catch (err) {
+    logEntry(method, url, 'NETWORK_ERR', { error: err.message }, false);
+    return { ok: false, status: 0, data: null };
+  }
+
+  logEntry(method, url, res.status, data, res.ok);
+  return { ok: res.ok, status: res.status, data };
+}
+
+function logEntry(method, url, status, data, isOk) {
+  const entry = document.createElement('div');
+  entry.className = 'entry ' + (isOk ? 'ok' : 'err');
+  entry.textContent = `${method} ${url} -> ${status}` + (data ? '\n' + JSON.stringify(data, null, 2) : '');
+  document.getElementById('log').prepend(entry);
+}
+
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  children.forEach(c => node.append(c));
+  return node;
+}
+
+async function checkHealth() {
+  const pill = document.getElementById('healthPill');
+  const { ok, data } = await api('GET', '/health');
+  if (ok && data && data.status === 'UP') {
+    pill.textContent = `Status: ${data.status} (DB: ${data.database})`;
+    pill.className = 'pill up';
+  } else {
+    pill.textContent = data ? `Status: ${data.status} (DB: ${data.database})` : 'Status: DOWN';
+    pill.className = 'pill down';
+  }
+}
+
+async function loadUsers() {
+  const { ok, data } = await api('GET', '/api/users');
+  if (!ok || !Array.isArray(data)) return;
+  users = data;
+
+  const list = document.getElementById('userList');
+  list.replaceChildren();
+  users.forEach(u => list.append(userRow(u)));
+  if (users.length === 0) {
+    list.append(el('div', { className: 'muted', textContent: 'No users yet.' }));
+  }
+
+  fillUserSelect(document.getElementById('taskUser'), 'Select owner');
+  fillUserSelect(document.getElementById('filterUser'), 'All users');
+}
+
+function userRow(u) {
+  const row = el('div', { className: 'row' });
+  const editBox = el('div', { className: 'edit-box', style: 'display:none' });
+  const nameIn = el('input', { value: u.name, placeholder: 'Name' });
+  const emailIn = el('input', { value: u.email, placeholder: 'Email' });
+
+  const savePatchBtn = el('button', {
+    type: 'button',
+    textContent: 'Save changed fields (PATCH)',
+    onclick: async () => {
+      const payload = {};
+      if (nameIn.value !== u.name) payload.name = nameIn.value;
+      if (emailIn.value !== u.email) payload.email = emailIn.value;
+      const { ok } = await api('PATCH', `/api/users/${u.id}`, payload);
+      if (ok) { await loadUsers(); await loadTasks(); }
+    }
+  });
+
+  const savePutBtn = el('button', {
+    type: 'button',
+    className: 'sec',
+    textContent: 'Replace all (PUT)',
+    onclick: async () => {
+      const { ok } = await api('PUT', `/api/users/${u.id}`, {
+        name: nameIn.value,
+        email: emailIn.value
+      });
+      if (ok) { await loadUsers(); await loadTasks(); }
+    }
+  });
+
+  const cancelBtn = el('button', {
+    type: 'button',
+    className: 'sec',
+    textContent: 'Cancel',
+    onclick: () => { editBox.style.display = 'none'; }
+  });
+
+  editBox.append(
+    el('div', { className: 'row-fields' }, nameIn, emailIn),
+    el('div', { className: 'controls' }, savePatchBtn, savePutBtn, cancelBtn)
+  );
+
+  const editToggle = el('button', {
+    type: 'button',
+    className: 'sec',
+    textContent: 'Edit',
+    onclick: () => {
+      editBox.style.display = editBox.style.display === 'none' ? 'grid' : 'none';
+    }
+  });
+
+  row.append(
+    el('div', { className: 'row-main' },
+      el('div', { className: 'grow' },
+        el('b', { textContent: u.name }),
+        el('div', { className: 'muted', textContent: `#${u.id} · ${u.email}` })
+      ),
+      el('div', { className: 'controls' },
+        editToggle,
+        el('button', { type: 'button', className: 'del', textContent: 'Delete', onclick: () => deleteUser(u.id) })
+      )
+    ),
+    editBox
+  );
+  return row;
+}
+
+function fillUserSelect(select, placeholder) {
+  const previous = select.value;
+  select.replaceChildren(el('option', { value: '', textContent: placeholder }));
+  users.forEach(u => select.append(el('option', { value: u.id, textContent: `${u.name} (#${u.id})` })));
+  select.value = previous;
+}
+
+document.getElementById('userForm').onsubmit = async e => {
+  e.preventDefault();
+  const { ok } = await api('POST', '/api/users', {
+    name: document.getElementById('userName').value,
+    email: document.getElementById('userEmail').value
+  });
+  if (ok) {
+    e.target.reset();
+    await loadUsers();
+  }
+};
+
+document.getElementById('testEmptyUserPatchBtn').onclick = async () => {
+  const targetId = users.length ? users[0].id : 1;
+  await api('PATCH', `/api/users/${targetId}`, {});
+};
+
+async function deleteUser(id) {
+  const { ok } = await api('DELETE', `/api/users/${id}`);
+  if (ok) {
+    await loadUsers();
+    await loadTasks();
+  }
+}
+
+async function loadTasks() {
+  const params = new URLSearchParams();
+  const status = document.getElementById('filterStatus').value;
+  const userId = document.getElementById('filterUser').value;
+  const priority = document.getElementById('filterPriority').value;
+  const overdue = document.getElementById('filterOverdue').value;
+  const sort = document.getElementById('sortTasks').value;
+
+  if (status) params.append('status', status);
+  if (userId) params.append('userId', userId);
+  if (priority) params.append('priority', priority);
+  if (overdue) params.append('overdue', overdue);
+  if (sort) params.append('sort', sort);
+
+  const query = params.toString();
+  const { ok, data } = await api('GET', '/api/tasks' + (query ? '?' + query : ''));
+  if (!ok || !Array.isArray(data)) return;
+
+  const list = document.getElementById('taskList');
+  list.replaceChildren();
+  data.forEach(t => list.append(taskRow(t)));
+  if (data.length === 0) {
+    list.append(el('div', { className: 'muted', textContent: 'No tasks match the current filters.' }));
+  }
+}
+
+function taskRow(t) {
+  const statusSelect = el('select', { title: 'PATCH status' });
+  STATUSES.forEach(s => statusSelect.append(el('option', { value: s, textContent: s, selected: s === t.status })));
+  statusSelect.onchange = () => patchTask(t.id, { status: statusSelect.value });
+
+  const prioritySelect = el('select', { title: 'PATCH priority' });
+  PRIORITIES.forEach(p => prioritySelect.append(el('option', { value: p, textContent: p, selected: p === t.priority })));
+  prioritySelect.onchange = () => patchTask(t.id, { priority: prioritySelect.value });
+
+  const ownerSelect = el('select', { title: 'PATCH owner' });
+  users.forEach(u => ownerSelect.append(el('option', { value: u.id, textContent: u.name, selected: u.id === t.userId })));
+  ownerSelect.onchange = () => patchTask(t.id, { userId: Number(ownerSelect.value) });
+
+  const editBox = el('div', { className: 'edit-box', style: 'display:none' });
+  const titleIn = el('input', { value: t.title, placeholder: 'Title' });
+  const descIn = el('input', { value: t.description ?? '', placeholder: 'Description (leave empty to clear via PUT)' });
+  const dueIn = el('input', { type: 'date', value: t.dueDate ?? '' });
+  const editStatus = el('select');
+  STATUSES.forEach(s => editStatus.append(el('option', { value: s, textContent: s, selected: s === t.status })));
+  const editPriority = el('select');
+  PRIORITIES.forEach(p => editPriority.append(el('option', { value: p, textContent: p, selected: p === t.priority })));
+  const editOwner = el('select');
+  users.forEach(u => editOwner.append(el('option', { value: u.id, textContent: `${u.name} (#${u.id})`, selected: u.id === t.userId })));
+
+  const savePutBtn = el('button', {
+    type: 'button',
+    textContent: 'Save replacement (PUT)',
+    onclick: async () => {
+      const { ok } = await api('PUT', `/api/tasks/${t.id}`, {
+        title: titleIn.value,
+        description: descIn.value.trim() ? descIn.value : null,
+        status: editStatus.value,
+        userId: Number(editOwner.value),
+        dueDate: dueIn.value ? dueIn.value : null,
+        priority: editPriority.value
+      });
+      if (ok) await loadTasks();
+    }
+  });
+
+  const cancelBtn = el('button', {
+    type: 'button',
+    className: 'sec',
+    textContent: 'Cancel',
+    onclick: () => { editBox.style.display = 'none'; }
+  });
+
+  editBox.append(
+    el('div', { className: 'row-fields' }, titleIn, descIn),
+    el('div', { className: 'row-fields-3' }, editStatus, editPriority, dueIn),
+    el('div', { className: 'controls' }, editOwner, savePutBtn, cancelBtn)
+  );
+
+  const badges = el('div', { className: 'badges' },
+    el('span', { className: `badge ${t.priority.toLowerCase()}`, textContent: `Priority: ${t.priority}` }),
+    el('span', { className: 'badge date', textContent: t.dueDate ? `Due: ${t.dueDate}` : 'No due date' })
+  );
+  if (t.overdue) {
+    badges.append(el('span', { className: 'badge overdue', textContent: 'OVERDUE' }));
+  }
+
+  const editToggle = el('button', {
+    type: 'button',
+    className: 'sec',
+    textContent: 'Edit (PUT)',
+    onclick: () => {
+      editBox.style.display = editBox.style.display === 'none' ? 'grid' : 'none';
+    }
+  });
+
+  return el('div', { className: 'row' },
+    el('div', { className: 'row-main' },
+      el('div', { className: 'grow' },
+        el('b', { textContent: t.title }),
+        el('div', { className: 'muted', textContent: `#${t.id}` + (t.description ? ` · ${t.description}` : '') }),
+        badges
+      ),
+      el('div', { className: 'controls' },
+        statusSelect,
+        prioritySelect,
+        ownerSelect,
+        editToggle,
+        el('button', { type: 'button', className: 'del', textContent: 'Delete', onclick: () => deleteTask(t.id) })
+      )
+    ),
+    editBox
+  );
+}
+
+document.getElementById('taskForm').onsubmit = async e => {
+  e.preventDefault();
+  const body = {
+    title: document.getElementById('taskTitle').value,
+    userId: document.getElementById('taskUser').value ? Number(document.getElementById('taskUser').value) : null
+  };
+  const desc = document.getElementById('taskDesc').value;
+  if (desc) body.description = desc;
+  const status = document.getElementById('taskStatus').value;
+  if (status) body.status = status;
+  const priority = document.getElementById('taskPriority').value;
+  if (priority) body.priority = priority;
+  const dueDate = document.getElementById('taskDueDate').value;
+  if (dueDate) body.dueDate = dueDate;
+
+  const { ok } = await api('POST', '/api/tasks', body);
+  if (ok) {
+    e.target.reset();
+    await loadTasks();
+  }
+};
+
+async function patchTask(id, fields) {
+  await api('PATCH', `/api/tasks/${id}`, fields);
+  await loadTasks();
+}
+
+async function deleteTask(id) {
+  await api('DELETE', `/api/tasks/${id}`);
+  await loadTasks();
+}
+
+['filterStatus', 'filterUser', 'filterPriority', 'filterOverdue', 'sortTasks']
+  .forEach(id => { document.getElementById(id).onchange = loadTasks; });
+
+document.getElementById('resetFiltersBtn').onclick = () => {
+  ['filterStatus', 'filterUser', 'filterPriority', 'filterOverdue', 'sortTasks']
+    .forEach(id => { document.getElementById(id).value = ''; });
+  loadTasks();
+};
+
+document.getElementById('checkHealthBtn').onclick = checkHealth;
+document.getElementById('refreshAllBtn').onclick = async () => {
+  await checkHealth();
+  await loadUsers();
+  await loadTasks();
+};
+document.getElementById('clearLogBtn').onclick = () => {
+  document.getElementById('log').replaceChildren();
+};
+
+(async () => {
+  await checkHealth();
+  await loadUsers();
+  await loadTasks();
+})();
+</script>
+</body>
+</html>

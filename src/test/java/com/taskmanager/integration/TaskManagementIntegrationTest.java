@@ -2,11 +2,13 @@ package com.taskmanager.integration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -18,8 +20,10 @@ import com.taskmanager.repository.TaskRepository;
 import com.taskmanager.repository.UserRepository;
 import com.taskmanager.testsupport.TestFixtures;
 import java.time.Clock;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -40,6 +44,7 @@ import tools.jackson.databind.json.JsonMapper;
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@DisplayName("Task Management API integration")
 class TaskManagementIntegrationTest {
 
     @TestConfiguration
@@ -258,6 +263,24 @@ class TaskManagementIntegrationTest {
                 .andExpect(jsonPath("$.database").value("UP"));
     }
 
+    @Test
+    void shouldServeFrontendIndexPage_whenRequestingRoot() throws Exception {
+        MvcResult rootResult = mockMvc.perform(get("/"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String forwardedUrl = rootResult.getResponse().getForwardedUrl();
+        assertTrue(
+                "/index.html".equals(forwardedUrl) || "index.html".equals(forwardedUrl),
+                "Expected root to forward to index.html, got: " + forwardedUrl);
+
+        MvcResult pageResult = mockMvc.perform(get("/index.html"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_HTML))
+                .andReturn();
+
+        assertTrue(pageResult.getResponse().getContentAsString().contains("<title>Task Manager</title>"));
+    }
+
     private long createUserViaHttp(String name, String email) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/users")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -276,7 +299,7 @@ class TaskManagementIntegrationTest {
             long userId,
             String dueDate,
             String priorityValue) throws Exception {
-        Map<String, Object> payload = new java.util.LinkedHashMap<>();
+        Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("title", title);
         payload.put("description", description);
         if (statusValue != null) {

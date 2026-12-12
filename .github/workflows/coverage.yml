@@ -4,8 +4,19 @@ name: Coverage
 # (the limit itself is set in pom.xml, in the jacoco-maven-plugin "check" rule).
 on:
   pull_request:
+    branches: [main]
   push:
     branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  JAVA_VERSION: '21'   # keep this the same as java.version in pom.xml
 
 jobs:
   coverage:
@@ -16,7 +27,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'      # keep this the same as java.version in pom.xml
+          java-version: ${{ env.JAVA_VERSION }}
           cache: maven
 
       - name: Build, test and check coverage

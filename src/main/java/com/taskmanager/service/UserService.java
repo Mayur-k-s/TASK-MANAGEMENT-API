@@ -3,7 +3,6 @@ package com.taskmanager.service;
 import com.taskmanager.dto.request.CreateUserRequest;
 import com.taskmanager.dto.request.PatchUserRequest;
 import com.taskmanager.dto.request.UpdateUserRequest;
-import com.taskmanager.dto.response.CreateUserResponse;
 import com.taskmanager.dto.response.UserResponse;
 import com.taskmanager.exception.unchecked.EmailConflictException;
 import com.taskmanager.exception.unchecked.UserTaskConflictException;
@@ -24,17 +23,17 @@ public class UserService {
 
     private final UserRepository users;
     private final UserLookup userLookup;
-    private final TaskOwnershipQuery tasks;
+    private final TaskOwnershipQuery taskOwnership;
     private final UserMapper mapper;
 
     public UserService(
             UserRepository users,
             UserLookup userLookup,
-            TaskOwnershipQuery tasks,
+            TaskOwnershipQuery taskOwnership,
             UserMapper mapper) {
         this.users = users;
         this.userLookup = userLookup;
-        this.tasks = tasks;
+        this.taskOwnership = taskOwnership;
         this.mapper = mapper;
     }
 
@@ -49,10 +48,10 @@ public class UserService {
     }
 
     @Transactional
-    public CreateUserResponse create(CreateUserRequest request) {
+    public UserResponse create(CreateUserRequest request) {
         checkEmailNotTaken(request.email(), null);
         User saved = users.save(mapper.toEntity(request));
-        return mapper.toCreateResponse(saved);
+        return mapper.toResponse(saved);
     }
 
     @Transactional
@@ -79,7 +78,7 @@ public class UserService {
     @Transactional
     public void delete(Long id) {
         User existing = userLookup.findOrThrow(id);
-        if (tasks.existsByUserId(id)) {
+        if (taskOwnership.existsByUserId(id)) {
             throw new UserTaskConflictException(id);
         }
         users.delete(existing);

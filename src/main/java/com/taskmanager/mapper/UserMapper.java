@@ -3,7 +3,6 @@ package com.taskmanager.mapper;
 import com.taskmanager.dto.request.CreateUserRequest;
 import com.taskmanager.dto.request.PatchUserRequest;
 import com.taskmanager.dto.request.UpdateUserRequest;
-import com.taskmanager.dto.response.CreateUserResponse;
 import com.taskmanager.dto.response.UserResponse;
 import com.taskmanager.model.User;
 import java.util.List;
@@ -34,11 +33,6 @@ public class UserMapper {
             existing.setEmail(request.email());
         }
         return existing;
-    }
-
-    public CreateUserResponse toCreateResponse(User user) {
-        UserResponse r = toResponse(user);
-        return new CreateUserResponse(r.id(), r.name(), r.email());
     }
 
     public UserResponse toResponse(User user) {

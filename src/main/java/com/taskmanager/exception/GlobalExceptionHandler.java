@@ -32,28 +32,30 @@ public class GlobalExceptionHandler {
     private static final Map<Class<?>, String> SCALAR_FORMAT_HINTS = Map.of(
             LocalDate.class, DATE_FORMAT_MESSAGE);
 
-    /** API exceptions include not-found and domain conflict conditions, plus the base API error. */
+    /** Translates domain/HTTP ApiExceptions into matching JSON status responses. */
     @ExceptionHandler(ApiException.class)
-    public ResponseEntity<Map<String, Object>> handleApi(ApiException ex) {
+    public ResponseEntity<Map<String, Object>> handleApiException(ApiException ex) {
         return ResponseEntity.status(ex.getStatus())
-                .body(Map.of("status", ex.getStatus().value(), "message", ex.getMessage()));
+                .body(errorBody(ex.getStatus(), ex.getMessage()));
     }
 
-    /** @Valid failed: one entry per field (several messages for a field are joined with "; "). */
+    /** Formats @Valid field errors, joining multiple messages per field with "; ". */
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<Map<String, Object>> handleValidation(MethodArgumentNotValidException ex) {
+    public ResponseEntity<Map<String, Object>> handleValidationError(MethodArgumentNotValidException ex) {
         Map<String, String> errors = new LinkedHashMap<>();
         ex.getBindingResult().getFieldErrors()
                 .forEach(e -> errors.merge(e.getField(), e.getDefaultMessage(), (a, b) -> a + "; " + b));
-        return ResponseEntity.badRequest()
-                .body(Map.of("status", 400, "message", "Validation failed", "errors", errors));
+        return ResponseEntity.badRequest().body(Map.of(
+                "status", HttpStatus.BAD_REQUEST.value(),
+                "message", "Validation failed",
+                "errors", errors));
     }
 
-    /** Malformed JSON, missing body, invalid date, or bad enum value such as "status": "FINISHED". */
+    /** Handles malformed JSON, missing request bodies, invalid dates, or bad enum values. */
     @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<Map<String, Object>> handleUnreadable(HttpMessageNotReadableException ex) {
+    public ResponseEntity<Map<String, Object>> handleUnreadableRequest(HttpMessageNotReadableException ex) {
         return ResponseEntity.badRequest()
-                .body(Map.of("status", 400, "message", resolveUnreadableMessage(ex)));
+                .body(errorBody(HttpStatus.BAD_REQUEST, resolveUnreadableMessage(ex)));
     }
 
     private static String resolveUnreadableMessage(HttpMessageNotReadableException ex) {
@@ -73,7 +75,7 @@ public class GlobalExceptionHandler {
         return "Request body is missing or not valid JSON";
     }
 
-    /** Bad query or path value, e.g. /api/tasks?status=FINISHED, ?priority=URGENT, or /api/tasks/abc. */
+    /** Handles invalid query or path parameter conversions (e.g. non-numeric ID or unknown enum). */
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<Map<String, Object>> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
         String message = "Invalid value '" + ex.getValue() + "' for parameter '" + ex.getName() + "'";
@@ -81,36 +83,44 @@ public class GlobalExceptionHandler {
         if (requiredType != null && requiredType.isEnum()) {
             message += ". Valid values: " + Arrays.toString(requiredType.getEnumConstants());
         }
-        return ResponseEntity.badRequest().body(Map.of("status", 400, "message", message));
+        return ResponseEntity.badRequest().body(errorBody(HttpStatus.BAD_REQUEST, message));
     }
 
-    /** Database unique or foreign-key conflict (e.g. concurrent duplicate emails). */
+    /** Translates database unique or foreign-key conflicts into HTTP 409 without exposing SQL details. */
     @ExceptionHandler(DataIntegrityViolationException.class)
-    public ResponseEntity<Map<String, Object>> handleDataIntegrity(DataIntegrityViolationException ex) {
+    public ResponseEntity<Map<String, Object>> handleDataIntegrityViolation(DataIntegrityViolationException ex) {
         log.warn("Data integrity violation", ex);
         return ResponseEntity.status(HttpStatus.CONFLICT)
-                .body(Map.of("status", 409, "message", "Request conflicts with existing data"));
+                .body(errorBody(HttpStatus.CONFLICT, "Request conflicts with existing data"));
     }
 
-    /** Database unavailable or connection failure during request handling. */
+    /** Translates database connectivity or transaction startup failures into HTTP 503. */
     @ExceptionHandler({DataAccessResourceFailureException.class, CannotCreateTransactionException.class})
     public ResponseEntity<Map<String, Object>> handleDatabaseUnavailable(RuntimeException ex) {
         log.error("Database connection error", ex);
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                .body(Map.of("status", 503, "message", "Database is temporarily unavailable"));
+                .body(errorBody(HttpStatus.SERVICE_UNAVAILABLE, "Database is temporarily unavailable"));
     }
 
-    /** Catch-all. Spring's own errors (unknown URL, wrong method) keep their status; anything else is a 500. */
+    /** Preserves Spring MVC HTTP error statuses (404, 405, 415) and maps unexpected failures to 500. */
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<Map<String, Object>> handleOther(Exception ex) {
-        if (ex instanceof ErrorResponse er) {
-            int code = er.getStatusCode().value();
-            String detail = Objects.requireNonNullElse(er.getBody().getDetail(), "Request failed");
-            return ResponseEntity.status(code).body(Map.of("status", code, "message", detail));
+    public ResponseEntity<Map<String, Object>> handleUnexpectedException(Exception ex) {
+        if (ex instanceof ErrorResponse errorResponse) {
+            int statusCode = errorResponse.getStatusCode().value();
+            String detail = Objects.requireNonNullElse(errorResponse.getBody().getDetail(), "Request failed");
+            return ResponseEntity.status(statusCode).body(errorBody(statusCode, detail));
         }
         log.error("Unexpected error", ex);
-        return ResponseEntity.status(500)
-                .body(Map.of("status", 500, "message", "Something went wrong on the server"));
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(errorBody(HttpStatus.INTERNAL_SERVER_ERROR, "Something went wrong on the server"));
+    }
+
+    private static Map<String, Object> errorBody(HttpStatus status, String message) {
+        return errorBody(status.value(), message);
+    }
+
+    private static Map<String, Object> errorBody(int statusCode, String message) {
+        return Map.of("status", statusCode, "message", message);
     }
 
     private static String enumErrorMessage(Class<?> enumType) {

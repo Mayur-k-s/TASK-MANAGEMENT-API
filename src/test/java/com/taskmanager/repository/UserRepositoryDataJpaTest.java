@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.taskmanager.model.User;
 import com.taskmanager.testsupport.TestFixtures;
 import java.util.Optional;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,6 +25,7 @@ import org.springframework.test.context.ActiveProfiles;
 @Import({TaskSpecifications.class, PriorityTaskSortStrategy.class, DueDateTaskSortStrategy.class})
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ActiveProfiles("test")
+@DisplayName("UserRepository JPA queries and email constraint")
 class UserRepositoryDataJpaTest {
 
     @Autowired

@@ -8,11 +8,17 @@ target
 logs
 *.log
 .env
+.env.example
 docs
 postman
 prisma
 node_modules
 *.md
+Dockerfile
+render.yaml
+docker-compose.yml
+Dockerfile.studio
+Dockerfile.studio.dockerignore
 
 docs
 postman

@@ -1,10 +1,20 @@
 name: Commit Check
 
-# Every commit in a pull request must look like:  type(scope): message
-# Examples:  feat(task): add due date   |   fix(user): trim name   |   docs: update README
+# Every commit in a pull request must look like: type(scope): message
+# Examples: feat(task): add due date | fix(user): trim name | docs: update README
 on:
   pull_request:
     types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CONVENTIONAL_PATTERN: '^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9._-]+\))?: .{1,72}$'
 
 jobs:
   commit-messages:
@@ -19,11 +29,10 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          pattern='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9._-]+\))?: .{1,72}$'
           bad=0
           # merge commits are skipped, only real commits are checked
           while IFS=$'\t' read -r sha subject; do
-            if [[ "$subject" =~ $pattern ]]; then
+            if [[ "$subject" =~ $CONVENTIONAL_PATTERN ]]; then
               echo "OK   ${sha:0:7}  $subject"
             else
               echo "::error::Bad commit message in ${sha:0:7}: \"$subject\""
