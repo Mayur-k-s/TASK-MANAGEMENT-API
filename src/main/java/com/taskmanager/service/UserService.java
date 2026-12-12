@@ -23,17 +23,17 @@ public class UserService {
 
     private final UserRepository users;
     private final UserLookup userLookup;
-    private final TaskOwnershipQuery tasks;
+    private final TaskOwnershipQuery taskOwnership;
     private final UserMapper mapper;
 
     public UserService(
             UserRepository users,
             UserLookup userLookup,
-            TaskOwnershipQuery tasks,
+            TaskOwnershipQuery taskOwnership,
             UserMapper mapper) {
         this.users = users;
         this.userLookup = userLookup;
-        this.tasks = tasks;
+        this.taskOwnership = taskOwnership;
         this.mapper = mapper;
     }
 
@@ -78,7 +78,7 @@ public class UserService {
     @Transactional
     public void delete(Long id) {
         User existing = userLookup.findOrThrow(id);
-        if (tasks.existsByUserId(id)) {
+        if (taskOwnership.existsByUserId(id)) {
             throw new UserTaskConflictException(id);
         }
         users.delete(existing);

@@ -62,7 +62,7 @@ public class TaskService {
 
     @Transactional(readOnly = true)
     public TaskResponse getById(Long id) {
-        return mapper.toResponse(find(id), LocalDate.now(clock));
+        return mapper.toResponse(findTaskOrThrow(id), LocalDate.now(clock));
     }
 
     @Transactional
@@ -77,7 +77,7 @@ public class TaskService {
 
     @Transactional
     public TaskResponse update(Long id, UpdateTaskRequest request) {
-        Task existing = find(id);
+        Task existing = findTaskOrThrow(id);
         LocalDate today = LocalDate.now(clock);
         dueDateValidator.validateNotPast(request.dueDate(), existing.getDueDate(), today);
         User owner = userLookup.findOrThrow(request.userId());
@@ -89,7 +89,7 @@ public class TaskService {
     @Transactional
     public TaskResponse patch(Long id, PatchTaskRequest request) {
         List<String> changedFields = request.requireChangedFields();
-        Task existing = find(id);
+        Task existing = findTaskOrThrow(id);
         LocalDate today = LocalDate.now(clock);
         dueDateValidator.validateNotPast(request.dueDate(), existing.getDueDate(), today);
         User owner = request.userId() != null ? userLookup.findOrThrow(request.userId()) : null;
@@ -100,11 +100,11 @@ public class TaskService {
 
     @Transactional
     public void delete(Long id) {
-        Task existing = find(id);
+        Task existing = findTaskOrThrow(id);
         tasks.delete(existing);
     }
 
-    private Task find(Long id) {
+    private Task findTaskOrThrow(Long id) {
         return tasks.findById(id).orElseThrow(() -> new ResourceNotFoundException("Task", id));
     }
 }

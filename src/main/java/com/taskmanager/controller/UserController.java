@@ -8,61 +8,59 @@ import com.taskmanager.service.UserService;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Handles all the /api/users requests.
- * The controller only deals with HTTP. The real work happens in UserService.
- */
+/** Exposes REST endpoints under /api/users for user CRUD and partial updates. */
 @RestController
 @RequestMapping("/api/users")
 public class UserController {
 
-    private final UserService service;
+    private final UserService userService;
 
-    // Spring gives us the UserService automatically (constructor injection)
-    public UserController(UserService service) {
-        this.service = service;
+    public UserController(UserService userService) {
+        this.userService = userService;
     }
 
-    // GET /api/users -> list every user
     @GetMapping
     public List<UserResponse> getAll() {
-        return service.getAll();
+        return userService.getAll();
     }
 
-    // GET /api/users/5 -> the 5 in the URL becomes the id
     @GetMapping("/{id}")
     public UserResponse getById(@PathVariable Long id) {
-        return service.getById(id);
+        return userService.getById(id);
     }
 
-    // POST /api/users -> create a user from the JSON body
-    // @Valid checks the rules in CreateUserRequest first; if they fail we never get in here
     @PostMapping
-    @ResponseStatus(HttpStatus.CREATED) // reply with 201 instead of 200
+    @ResponseStatus(HttpStatus.CREATED)
     public UserResponse create(@Valid @RequestBody CreateUserRequest request) {
-        return service.create(request);
+        return userService.create(request);
     }
 
-    // PUT /api/users/5 -> id comes from the URL, new details come from the body
     @PutMapping("/{id}")
     public UserResponse update(@PathVariable Long id,
                                @Valid @RequestBody UpdateUserRequest request) {
-        return service.update(id, request);
+        return userService.update(id, request);
     }
 
-    // PATCH /api/users/5 -> update only the fields sent in the JSON body
     @PatchMapping("/{id}")
     public UserResponse patch(@PathVariable Long id,
                               @Valid @RequestBody PatchUserRequest request) {
-        return service.patch(id, request);
+        return userService.patch(id, request);
     }
 
-    // DELETE /api/users/5 -> remove the user, nothing to send back
     @DeleteMapping("/{id}")
-    @ResponseStatus(HttpStatus.NO_CONTENT) // 204
+    @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long id) {
-        service.delete(id);
+        userService.delete(id);
     }
 }

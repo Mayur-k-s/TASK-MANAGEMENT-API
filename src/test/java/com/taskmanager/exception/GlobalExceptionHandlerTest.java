@@ -48,7 +48,8 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void shouldReturnMappedStatusAndMessage_whenApiExceptionHandled() {
-        ResponseEntity<Map<String, Object>> response = handler.handleApi(new ResourceNotFoundException("Task", 42L));
+        ResponseEntity<Map<String, Object>> response =
+                handler.handleApiException(new ResourceNotFoundException("Task", 42L));
 
         assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
         assertEquals(Map.of("status", 404, "message", "Task 42 not found"), response.getBody());
@@ -64,7 +65,7 @@ class GlobalExceptionHandlerTest {
                 SampleTarget.class.getDeclaredMethod("handle", String.class), 0);
         MethodArgumentNotValidException ex = new MethodArgumentNotValidException(param, binding);
 
-        ResponseEntity<Map<String, Object>> response = handler.handleValidation(ex);
+        ResponseEntity<Map<String, Object>> response = handler.handleValidationError(ex);
         Map<String, Object> body = response.getBody();
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
@@ -84,7 +85,7 @@ class GlobalExceptionHandlerTest {
         HttpInputMessage emptyInput = new MockHttpInputMessage(new byte[0]);
         HttpMessageNotReadableException ex = new HttpMessageNotReadableException("unreadable", cause, emptyInput);
 
-        ResponseEntity<Map<String, Object>> response = handler.handleUnreadable(ex);
+        ResponseEntity<Map<String, Object>> response = handler.handleUnreadableRequest(ex);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         assertEquals(Map.of("status", 400, "message", expectedMessage), response.getBody());
@@ -145,7 +146,7 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void shouldReturn409Conflict_whenDataIntegrityViolated() {
-        ResponseEntity<Map<String, Object>> response = handler.handleDataIntegrity(
+        ResponseEntity<Map<String, Object>> response = handler.handleDataIntegrityViolation(
                 new DataIntegrityViolationException("Duplicate entry 'a@b.com' for key 'users.UK'"));
 
         assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
@@ -172,7 +173,7 @@ class GlobalExceptionHandlerTest {
     @MethodSource("springErrorResponses")
     void shouldPreserveHttpStatusAndDetailOrFallback_whenSpringErrorResponseThrown(
             Exception exception, HttpStatus expectedStatus, String expectedMessage) {
-        ResponseEntity<Map<String, Object>> response = handler.handleOther(exception);
+        ResponseEntity<Map<String, Object>> response = handler.handleUnexpectedException(exception);
 
         assertEquals(expectedStatus, response.getStatusCode());
         assertEquals(Map.of("status", expectedStatus.value(), "message", expectedMessage), response.getBody());
@@ -190,7 +191,7 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void shouldReturn500_whenUnexpectedExceptionThrown() {
-        ResponseEntity<Map<String, Object>> response = handler.handleOther(new IllegalStateException("boom"));
+        ResponseEntity<Map<String, Object>> response = handler.handleUnexpectedException(new IllegalStateException("boom"));
 
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
         assertEquals(Map.of("status", 500, "message", "Something went wrong on the server"), response.getBody());

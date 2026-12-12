@@ -10,6 +10,8 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 @Configuration
 public class WebCorsConfig implements WebMvcConfigurer {
 
+    private static final long PREFLIGHT_CACHE_SECONDS = 3600L;
+
     private final String[] allowedOrigins;
 
     public WebCorsConfig(
@@ -29,6 +31,6 @@ public class WebCorsConfig implements WebMvcConfigurer {
                 .allowedOriginPatterns(allowedOrigins)
                 .allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
                 .allowedHeaders("Content-Type", "Authorization", "Accept")
-                .maxAge(3600);
+                .maxAge(PREFLIGHT_CACHE_SECONDS);
     }
 }
