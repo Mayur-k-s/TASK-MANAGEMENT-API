@@ -46,7 +46,7 @@ jobs:
             echo "::notice::SonarQube secrets or variables are not configured; skipping Sonar scan."
             exit 0
           fi
-          ./mvnw -B verify "org.sonarsource.scanner.maven:sonar-maven-plugin:${SONAR_PLUGIN_VERSION}:sonar" \
+          mvn -B verify "org.sonarsource.scanner.maven:sonar-maven-plugin:${SONAR_PLUGIN_VERSION}:sonar" \
             -Dsonar.host.url="${SONAR_HOST_URL}" \
             -Dsonar.projectKey="${SONAR_PROJECT_KEY}" \
             -Dsonar.organization="${SONAR_ORGANIZATION}" \

@@ -31,7 +31,7 @@ jobs:
           cache: maven
 
       - name: Build, test and check coverage
-        run: ./mvnw -B verify
+        run: mvn -B verify
 
       - name: Upload coverage report
         if: always()
