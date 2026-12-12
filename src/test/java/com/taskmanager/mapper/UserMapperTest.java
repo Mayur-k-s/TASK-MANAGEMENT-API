@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import com.taskmanager.dto.request.CreateUserRequest;
 import com.taskmanager.dto.request.PatchUserRequest;
 import com.taskmanager.dto.request.UpdateUserRequest;
-import com.taskmanager.dto.response.CreateUserResponse;
 import com.taskmanager.dto.response.UserResponse;
 import com.taskmanager.model.User;
 import com.taskmanager.testsupport.TestFixtures;
@@ -83,11 +82,9 @@ class UserMapperTest {
         User u1 = TestFixtures.userWithId(1L, "Alice", "alice@example.com");
         User u2 = TestFixtures.userWithId(2L, "Bob", "bob@example.com");
 
-        CreateUserResponse created = mapper.toCreateResponse(u1);
         UserResponse single = mapper.toResponse(u1);
         List<UserResponse> list = mapper.toResponseList(List.of(u1, u2));
 
-        assertEquals(new CreateUserResponse(1L, "Alice", "alice@example.com"), created);
         assertEquals(new UserResponse(1L, "Alice", "alice@example.com"), single);
         assertEquals(List.of(
                 new UserResponse(1L, "Alice", "alice@example.com"),

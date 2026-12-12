@@ -3,7 +3,6 @@ package com.taskmanager.controller;
 import com.taskmanager.dto.request.CreateUserRequest;
 import com.taskmanager.dto.request.PatchUserRequest;
 import com.taskmanager.dto.request.UpdateUserRequest;
-import com.taskmanager.dto.response.CreateUserResponse;
 import com.taskmanager.dto.response.UserResponse;
 import com.taskmanager.service.UserService;
 import jakarta.validation.Valid;
@@ -42,7 +41,7 @@ public class UserController {
     // @Valid checks the rules in CreateUserRequest first; if they fail we never get in here
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED) // reply with 201 instead of 200
-    public CreateUserResponse create(@Valid @RequestBody CreateUserRequest request) {
+    public UserResponse create(@Valid @RequestBody CreateUserRequest request) {
         return service.create(request);
     }
 

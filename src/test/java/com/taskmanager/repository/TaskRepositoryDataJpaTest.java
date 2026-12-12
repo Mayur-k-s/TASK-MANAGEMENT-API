@@ -40,9 +40,6 @@ class TaskRepositoryDataJpaTest {
         private TaskRepository tasks;
 
         @Autowired
-        private TaskSpecifications specifications;
-
-        @Autowired
         private UserRepository users;
 
         @Autowired
@@ -119,15 +116,15 @@ class TaskRepositoryDataJpaTest {
                                 TaskStatus.TODO, alice.getId(), TaskPriority.LOW, true, TestFixtures.TODAY, null);
                 List<Task> unknownUser = tasks.findByFilters(
                                 null, 999999L, null, null, TestFixtures.TODAY, null);
-                long countTodos = tasks.count(specifications.withFilters(
-                                TaskStatus.TODO, null, null, null, TestFixtures.TODAY));
+                List<Task> todos = tasks.findByFilters(
+                                TaskStatus.TODO, null, null, null, TestFixtures.TODAY, null);
 
                 assertEquals(List.of(overdueTodo.getId()), onlyOverdue.stream().map(Task::getId).toList());
                 assertEquals(4, notOverdue.size());
                 assertFalse(notOverdue.stream().map(Task::getId).toList().contains(overdueTodo.getId()));
                 assertEquals(List.of(overdueTodo.getId()), aliceTodoLow.stream().map(Task::getId).toList());
                 assertTrue(unknownUser.isEmpty());
-                assertEquals(3L, countTodos);
+                assertEquals(3, todos.size());
         }
 
         @Test

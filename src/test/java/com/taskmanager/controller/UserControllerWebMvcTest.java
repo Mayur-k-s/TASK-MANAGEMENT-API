@@ -17,7 +17,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.taskmanager.dto.response.CreateUserResponse;
 import com.taskmanager.dto.response.UserResponse;
 import com.taskmanager.exception.unchecked.EmailConflictException;
 import com.taskmanager.exception.unchecked.ResourceNotFoundException;
@@ -47,7 +46,7 @@ class UserControllerWebMvcTest {
 
     @Test
     void shouldReturn201AndUserJson_whenCreateUserValid() throws Exception {
-        when(service.create(any())).thenReturn(new CreateUserResponse(1L, "Mayur", "mayur@example.com"));
+        when(service.create(any())).thenReturn(new UserResponse(1L, "Mayur", "mayur@example.com"));
 
         mockMvc.perform(post("/api/users")
                         .contentType(MediaType.APPLICATION_JSON)

@@ -11,7 +11,6 @@ import static org.mockito.Mockito.when;
 import com.taskmanager.dto.request.CreateUserRequest;
 import com.taskmanager.dto.request.PatchUserRequest;
 import com.taskmanager.dto.request.UpdateUserRequest;
-import com.taskmanager.dto.response.CreateUserResponse;
 import com.taskmanager.dto.response.UserResponse;
 import com.taskmanager.exception.unchecked.BadRequestException;
 import com.taskmanager.exception.unchecked.EmailConflictException;
@@ -97,13 +96,13 @@ class UserServiceTest {
     void shouldCreateUser_whenEmailUnused() {
         CreateUserRequest req = TestFixtures.createUserRequest("  Alice  ", "alice@example.com");
         User unsaved = TestFixtures.user("Alice", "alice@example.com");
-        CreateUserResponse expected = new CreateUserResponse(1L, "Alice", "alice@example.com");
+        UserResponse expected = new UserResponse(1L, "Alice", "alice@example.com");
         when(users.findByEmailIgnoreCase("alice@example.com")).thenReturn(Optional.empty());
         when(mapper.toEntity(req)).thenReturn(unsaved);
         when(users.save(unsaved)).thenReturn(alice);
-        when(mapper.toCreateResponse(alice)).thenReturn(expected);
+        when(mapper.toResponse(alice)).thenReturn(expected);
 
-        CreateUserResponse actual = service.create(req);
+        UserResponse actual = service.create(req);
 
         assertEquals(expected, actual);
         verify(users).save(unsaved);

@@ -3,7 +3,6 @@ package com.taskmanager.service;
 import com.taskmanager.dto.request.CreateUserRequest;
 import com.taskmanager.dto.request.PatchUserRequest;
 import com.taskmanager.dto.request.UpdateUserRequest;
-import com.taskmanager.dto.response.CreateUserResponse;
 import com.taskmanager.dto.response.UserResponse;
 import com.taskmanager.exception.unchecked.EmailConflictException;
 import com.taskmanager.exception.unchecked.UserTaskConflictException;
@@ -49,10 +48,10 @@ public class UserService {
     }
 
     @Transactional
-    public CreateUserResponse create(CreateUserRequest request) {
+    public UserResponse create(CreateUserRequest request) {
         checkEmailNotTaken(request.email(), null);
         User saved = users.save(mapper.toEntity(request));
-        return mapper.toCreateResponse(saved);
+        return mapper.toResponse(saved);
     }
 
     @Transactional
