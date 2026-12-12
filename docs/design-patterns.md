@@ -24,29 +24,28 @@ HTTP -> Controller (@Valid DTO) -> Service (@Transactional) -> Mapper (DTO <-> E
 ## Pattern Details
 
 ### 1. Layered Architecture
-`TaskController` (`src/main/java/com/taskmanager/controller/TaskController.java:40-44`) only delegates DTOs to `TaskService`, which coordinates `TaskMapper` and `TaskRepository`:
+`TaskController` (`src/main/java/com/taskmanager/controller/TaskController.java:50-54`) only delegates DTOs to `TaskService`, which coordinates `TaskMapper` and `TaskRepository`:
 ```java
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public TaskResponse create(@Valid @RequestBody CreateTaskRequest request) {
-        return service.create(request);
+        return taskService.create(request);
     }
 ```
 Without strict layering, `@Valid` HTTP handling, transaction boundaries, and JPA queries would mix inside controllers and resist isolated testing.
 
 ### 2. Repository
-Services depend only on interfaces such as `TaskRepository` (`src/main/java/com/taskmanager/repository/TaskRepository.java:9-13`), keeping Criteria API details inside `TaskRepositoryImpl`:
+Services depend only on interfaces such as `TaskRepository` (`src/main/java/com/taskmanager/repository/TaskRepository.java:8-11`), keeping Criteria API details inside `TaskRepositoryImpl`:
 ```java
 public interface TaskRepository extends
         JpaRepository<Task, Long>,
-        JpaSpecificationExecutor<Task>,
         TaskRepositoryCustom,
         TaskOwnershipQuery {
 ```
 Without repositories, services would call `EntityManager` directly, duplicating Criteria boilerplate across use cases and preventing simple interface mocking.
 
 ### 3. DTO + Mapper
-Controllers exchange immutable Java records and delegate all entity conversions to `UserMapper` and `TaskMapper` (`src/main/java/com/taskmanager/mapper/UserMapper.java:44-46`):
+Controllers exchange immutable Java records and delegate all entity conversions to `UserMapper` and `TaskMapper` (`src/main/java/com/taskmanager/mapper/UserMapper.java:38-40`):
 ```java
     public UserResponse toResponse(User user) {
         return new UserResponse(user.getId(), user.getName(), user.getEmail());

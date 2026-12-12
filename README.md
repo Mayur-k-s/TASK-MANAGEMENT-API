@@ -22,7 +22,7 @@ A production-ready Spring Boot REST API for managing users and the tasks assigne
 - Built-in lightweight **Web Frontend** (`src/main/resources/static/index.html` at `/`) to manage users and tasks, test `PUT`/`PATCH` (including empty `{}` error handling), toggle priorities/due dates, filter & sort tasks, monitor `/health`, and inspect live JSON responses
 - Multi-stage Java 21 Docker build ([Dockerfile](Dockerfile)) + single-command **Docker Compose** stack ([docker-compose.yml](docker-compose.yml): MySQL 8.4 + Spring Boot API + Prisma Studio) + Render Blueprint ([render.yaml](render.yaml))
 - Interactive **Swagger UI** and OpenAPI 3.1 docs (`springdoc-openapi-starter-webmvc-ui`, enabled locally and in Docker Compose)
-- **Automated test suite** (`147` JUnit test executions across `121` test methods: `97` unit, `40` slice, `10` integration) enforced at **100% line & branch coverage** via JaCoCo `0.8.16`
+- **Automated test suite** (`148` JUnit test executions across `121` test methods: `98` unit, `40` slice, `10` integration) enforced at **100% line & branch coverage** via JaCoCo `0.8.16`
 - Comprehensive **Postman collection** (`140` requests covering main flows, edge cases, `PATCH`, `dueDate`, `priority`, errors, and cleanup)
 
 ## Technology
@@ -40,8 +40,8 @@ A production-ready Spring Boot REST API for managing users and the tasks assigne
 | Build | Maven / Maven Wrapper (`mvnw`) |
 | Containers | Docker multi-stage build ([Dockerfile](Dockerfile)), [Dockerfile.studio](Dockerfile.studio), and [docker-compose.yml](docker-compose.yml) (MySQL 8.4 + API + Prisma Studio) |
 | Cloud Hosting | Render Web Service (`render.yaml`) + Aiven Cloud MySQL 8.4 (TLS `sslMode=REQUIRED`) |
-| CI / CD | GitHub Actions (`Commit`, `PR Title`, `Version`, `Coverage 100%`, `SonarQube`) + Render Auto-Deploy |
-| Test Tooling | JUnit 5, Mockito, MockMvc, H2, JaCoCo `0.8.16` (`147` test executions / `121` test methods), Postman Collection (`140` requests) |
+| CI / CD | GitHub Actions ([pr-checks.yml](.github/workflows/pr-checks.yml), [ci.yml](.github/workflows/ci.yml): Commit, PR Title, Version, `100%` Coverage, SonarQube, Docker) + Render Auto-Deploy |
+| Test Tooling | JUnit 5, Mockito, MockMvc, H2, JaCoCo `0.8.16` (`148` test executions / `121` test methods), Postman Collection (`140` requests) |
 
 ## Architecture & Data Flow
 
@@ -83,14 +83,14 @@ flowchart TD
     end
 
     subgraph MAP["Mapper Layer (DTO <-> Entity)"]
-        UM["UserMapper (trim name, User <-> UserResponse/CreateUserResponse)"]
+        UM["UserMapper (trim name, User <-> UserResponse)"]
         TM["TaskMapper (TODO/MEDIUM defaults, Task.isOverdue -> TaskResponse)"]
     end
 
     subgraph REPO["Repository & Criteria Layer"]
         UR["UserRepository (findByEmailIgnoreCase)"]
         TOQ["TaskOwnershipQuery (existsByUserId)"]
-        TR["TaskRepository (JpaRepository + Custom + SpecificationExecutor)"]
+        TR["TaskRepository (JpaRepository + Custom)"]
         TRI["TaskRepositoryImpl (JOIN FETCH User + Strategy Registry)"]
         SPEC["TaskSpecifications (withFilters non-null predicates)"]
         STRAT["TaskSortStrategy (PrioritySort / DueDateSort)"]
@@ -138,7 +138,7 @@ flowchart TD
     DHS --> HIKARI
     HIKARI <-->|"JDBC / SQL"| MYSQL
 
-    UM -->|"UserResponse / CreateUserResponse"| RES
+    UM -->|"UserResponse"| RES
     TM -->|"TaskResponse (priority, dueDate, overdue)"| RES
     DHS -->|"200 UP / 503 DOWN"| RES
 
@@ -151,7 +151,7 @@ flowchart TD
 
 - **JPA `@Entity` classes (`User`, `Task`):** Replaced Java records because JPA requires non-final entities with a `protected` no-argument constructor and managed identity (`@GeneratedValue(strategy = GenerationType.IDENTITY)`). Enums (`TaskStatus`, `TaskPriority`) are stored with `@Enumerated(EnumType.STRING)` rather than ordinals so adding/reordering values cannot corrupt rows.
 - **`LAZY` `@ManyToOne` relationship:** `Task.user` uses `@ManyToOne(fetch = FetchType.LAZY, optional = false)` joined via `user_id` (`nullable = false`), with no `@OneToMany` collection on `User`. This avoids unintended eager graph loading while still enforcing foreign-key integrity at the database level.
-- **Spring Data JPA repositories & DB-side search:** `UserRepository` (`findByEmailIgnoreCase`) and `TaskRepository` (`TaskRepositoryCustom` / `TaskRepositoryImpl`, `TaskOwnershipQuery`, `JpaSpecificationExecutor`) push filtering (`TaskSpecifications`) and sorting (`TaskSortStrategy` `CASE` expressions for `priority` ranking `HIGH -> MEDIUM -> LOW` and null-last `dueDate` ordering) into MySQL SQL queries, with `JOIN FETCH` on `Task.user` in `findByFilters` and `@EntityGraph(attributePaths = "user")` on `findById` to prevent N+1 SQL statements.
+- **Spring Data JPA repositories & DB-side search:** `UserRepository` (`findByEmailIgnoreCase`) and `TaskRepository` (`TaskRepositoryCustom` / `TaskRepositoryImpl`, `TaskOwnershipQuery`) push filtering (`TaskSpecifications`) and sorting (`TaskSortStrategy` `CASE` expressions for `priority` ranking `HIGH -> MEDIUM -> LOW` and null-last `dueDate` ordering) into MySQL SQL queries, with `JOIN FETCH` on `Task.user` in `findByFilters` and `@EntityGraph(attributePaths = "user")` on `findById` to prevent N+1 SQL statements.
 - **Transactions & `open-in-view=false`:** Write service methods use `@Transactional` and read methods use `@Transactional(readOnly = true)`, completing entity-to-DTO mapping inside the transaction boundary so DB connections are released before JSON serialization.
 - **Database failure & constraint mapping:** `GlobalExceptionHandler` translates database constraint violations (`DataIntegrityViolationException`) into `409 Conflict` and runtime connection/transaction failures (`DataAccessResourceFailureException`, `CannotCreateTransactionException`) into `503 Service Unavailable` without exposing SQL or connection strings.
 - **Avoiding circular dependencies:** `TaskService` depends on `TaskRepository` and `UserLookup` (`UserRepository`), while `UserService` depends on `UserRepository`, `UserLookup`, and the narrow `TaskOwnershipQuery` slice rather than services injecting each other. See [docs/design-patterns.md](docs/design-patterns.md) for all six documented patterns.
@@ -342,7 +342,7 @@ docker run --rm -p 10000:10000 \
 ### Continuous Deployment on Render
 
 - [render.yaml](render.yaml) configures a Docker Web Service (`healthCheckPath: /health`, `SPRING_PROFILES_ACTIVE=prod`) backed by an external Cloud MySQL 8.4 database (deployed on **Aiven MySQL**, connecting over TLS `sslMode=REQUIRED`).
-- On every PR to `main`, GitHub Actions enforces [commit-check.yml](.github/workflows/commit-check.yml), [pr-title-check.yml](.github/workflows/pr-title-check.yml), [version-check.yml](.github/workflows/version-check.yml), [coverage.yml](.github/workflows/coverage.yml) (`100%` JaCoCo line/branch gate), and [sonarqube.yml](.github/workflows/sonarqube.yml).
+- On every PR to `main`, GitHub Actions enforces [pr-checks.yml](.github/workflows/pr-checks.yml) (commit messages, PR title format, and `pom.xml` version bump) alongside [ci.yml](.github/workflows/ci.yml) (`100%` JaCoCo coverage gate, SonarQube scan, Docker Compose validation, and multi-stage Docker build).
 - Merging or pushing to `main` triggers Render's **Auto-Deploy**, rebuilds [Dockerfile](Dockerfile), checks `GET /health` (`200 {"database":"UP","status":"UP"}`), and updates https://task-management-api-bza7.onrender.com.
 
 ## Database Schema & Production Note
@@ -415,7 +415,7 @@ Jakarta Bean Validation rules (`required`, `maxLength`, `format`, `pattern`) are
 
 ```text
 task-management-api/
-├── .github/workflows/                   # Commit, PR title, version check, 100% coverage & SonarQube CI
+├── .github/workflows/                   # pr-checks.yml (PR hygiene) & ci.yml (Maven 100% coverage, Sonar, Docker)
 ├── docs/
 │   ├── design-patterns.md               # Verification & documentation of the 6 core design patterns
 │   └── solid-audit.md                   # SOLID audit report
@@ -441,7 +441,7 @@ task-management-api/
     │   ├── controller/          # UserController, TaskController, HealthController
     │   ├── dto/
     │   │   ├── request/         # PatchRequest & Create/Update/Patch request records
-    │   │   └── response/        # CreateUserResponse, UserResponse, TaskResponse
+    │   │   └── response/        # UserResponse, TaskResponse
     │   ├── exception/
     │   │   ├── GlobalExceptionHandler.java
     │   │   └── unchecked/       # ApiException, BadRequestException, ResourceNotFoundException, EmailConflictException, UserTaskConflictException
@@ -484,7 +484,7 @@ Base URL: `http://localhost:8080`
 
 | Method | Endpoint | Success | Response Body |
 |---|---|---|---|
-| `POST` | `/api/users` | `201 Created` | `CreateUserResponse` (`id`, `name`, `email`) |
+| `POST` | `/api/users` | `201 Created` | `UserResponse` (`id`, `name`, `email`) |
 | `GET` | `/api/users` | `200 OK` | `List<UserResponse>` |
 | `GET` | `/api/users/{id}` | `200 OK` | `UserResponse` |
 | `PUT` | `/api/users/{id}` | `200 OK` | `UserResponse` |
@@ -690,12 +690,12 @@ The collection contains **140 requests** across 4 folders:
 
 ## Testing
 
-The project has **147 automated JUnit test executions** across **121 test methods** in **19 test classes** (plus [TestFixtures.java](src/test/java/com/taskmanager/testsupport/TestFixtures.java) shared helpers) organized by the testing pyramid using JUnit `@Tag`:
+The project has **148 automated JUnit test executions** across **121 test methods** in **19 test classes** (plus [TestFixtures.java](src/test/java/com/taskmanager/testsupport/TestFixtures.java) shared helpers) organized by the testing pyramid using JUnit `@Tag`:
 
-- **Unit tests (`@Tag("unit")`):** **97** executions across **74** test methods (13 files)
+- **Unit tests (`@Tag("unit")`):** **98** executions across **74** test methods (13 files)
 - **Slice tests (`@Tag("slice")`):** **40** executions across **39** test methods (5 files: `31` WebMvc executions across `30` methods + `9` DataJpa executions/methods)
 - **Integration tests (`@Tag("integration")`):** **10** executions across **8** test methods (1 file)
-- **Total automated tests:** **147** executions across **121** test methods (`100.0%` line, `100.0%` branch, and `100.0%` method coverage across `36` classes; `394/394` lines, `82/82` branches, `149/149` methods)
+- **Total automated tests:** **148** executions across **121** test methods (`100.0%` line, `100.0%` branch, and `100.0%` method coverage across `35` classes; `393/393` lines, `82/82` branches, `149/149` methods)
 
 ### Test Count Breakdown by File
 
@@ -709,7 +709,7 @@ The project has **147 automated JUnit test executions** across **121 test method
 | `src/test/java/com/taskmanager/config/WebCorsConfigTest.java` | Unit (`@Tag("unit")`, Mockito) | 2 (2) | Externalized CORS origin normalization and blank-list skipping |
 | `src/test/java/com/taskmanager/dto/request/PatchRequestTest.java` | Unit (`@Tag("unit")`, JUnit + Mockito) | 3 (3) | Reflection `changedFields()`, `requireChangedFields()` empty-body `400` guard, accessor failure handling |
 | `src/test/java/com/taskmanager/model/TaskTest.java` | Unit (`@Tag("unit")`, plain JUnit) | 2 (5) | Parameterized `isOverdue(today)` boundaries and `effectivePriority()` fallback |
-| `src/test/java/com/taskmanager/model/TaskSortTest.java` | Unit (`@Tag("unit")`, plain JUnit) | 3 (4) | Query param parsing (`TaskSort.fromQueryParam`), null/empty handling, invalid sort error |
+| `src/test/java/com/taskmanager/model/TaskSortTest.java` | Unit (`@Tag("unit")`, plain JUnit) | 3 (5) | Parameterized query param parsing (`TaskSort.fromQueryParam`), null/empty handling, invalid sort error |
 | `src/test/java/com/taskmanager/mapper/TaskMapperTest.java` | Unit (`@Tag("unit")`, plain JUnit) | 7 (7) | `TODO`/`MEDIUM` defaults, `PUT`/`PATCH` mapping, legacy null-priority fallback, response list conversion |
 | `src/test/java/com/taskmanager/mapper/UserMapperTest.java` | Unit (`@Tag("unit")`, plain JUnit) | 4 (5) | Whitespace trimming on create/update/parameterized `PATCH`, DTO conversions |
 | `src/test/java/com/taskmanager/repository/TaskRepositoryImplTest.java` | Unit (`@Tag("unit")`, Mockito) | 1 (1) | Startup guard failing when a `TaskSortStrategy` is missing for a `TaskSort` value |
@@ -718,9 +718,9 @@ The project has **147 automated JUnit test executions** across **121 test method
 | `src/test/java/com/taskmanager/controller/UserControllerWebMvcTest.java` | Slice (`@Tag("slice")`, `@WebMvcTest`) | 14 (14) | All `/api/users` endpoints (`200`/`201`/`204`), `@Valid` errors, bad ID (`400`/`404`), malformed JSON (`400`), `405`, `409`, `415` |
 | `src/test/java/com/taskmanager/controller/TaskControllerWebMvcTest.java` | Slice (`@Tag("slice")`, `@WebMvcTest`) | 14 (15) | All `/api/tasks` endpoints (`200`/`201`/`204`), `@Valid` errors, invalid query/date/enum (`400`), bad ID (`400`/`404`), query forwarding, CORS preflight |
 | `src/test/java/com/taskmanager/repository/UserRepositoryDataJpaTest.java` | Slice (`@Tag("slice")`, `@DataJpaTest`) | 2 (2) | Generated IDs, `findByEmailIgnoreCase`, unique email constraint enforcement |
-| `src/test/java/com/taskmanager/repository/TaskRepositoryDataJpaTest.java` | Slice (`@Tag("slice")`, `@DataJpaTest`) | 7 (7) | `existsByUserId`, owner FK enforcement, filter/count specs, `priority`/`dueDate` DB sorting, single-query `JOIN FETCH` owner fetch, full `isOverdue` matrix parity |
+| `src/test/java/com/taskmanager/repository/TaskRepositoryDataJpaTest.java` | Slice (`@Tag("slice")`, `@DataJpaTest`) | 7 (7) | `existsByUserId`, owner FK enforcement, filter combinations, `priority`/`dueDate` DB sorting, single-query `JOIN FETCH` owner fetch, full `isOverdue` matrix parity |
 | `src/test/java/com/taskmanager/integration/TaskManagementIntegrationTest.java` | Integration (`@Tag("integration")`, `@SpringBootTest`) | 8 (10) | Full HTTP CRUD + search/sort + delete conflict lifecycle, fixed-`Clock` due-date & `overdue` lifecycle, delete twice `404`, update after delete `404`, `POST`/`PUT`/`PATCH` case email `409`, re-create after delete `201`, `/health` `UP`, frontend `/` (`index.html`) |
-| **Total** | **3 layers (`19` test classes)** | **121 (147)** | **97 unit + 40 slice + 10 integration executions** |
+| **Total** | **3 layers (`19` test classes)** | **121 (148)** | **98 unit + 40 slice + 10 integration executions** |
 
 ### Layer Overview
 
