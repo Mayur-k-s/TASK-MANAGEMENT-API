@@ -40,7 +40,7 @@ A production-ready Spring Boot REST API for managing users and the tasks assigne
 | Build | Maven / Maven Wrapper (`mvnw`) |
 | Containers | Docker multi-stage build ([Dockerfile](Dockerfile)), [Dockerfile.studio](Dockerfile.studio), and [docker-compose.yml](docker-compose.yml) (MySQL 8.4 + API + Prisma Studio) |
 | Cloud Hosting | Render Web Service (`render.yaml`) + Aiven Cloud MySQL 8.4 (TLS `sslMode=REQUIRED`) |
-| CI / CD | GitHub Actions ([pr-checks.yml](.github/workflows/pr-checks.yml), [ci.yml](.github/workflows/ci.yml): Commit, PR Title, Version, `100%` Coverage, SonarQube, Docker) + Render Auto-Deploy |
+| CI / CD | GitHub Actions ([commit-check.yml](.github/workflows/commit-check.yml), [pr-title-check.yml](.github/workflows/pr-title-check.yml), [version-check.yml](.github/workflows/version-check.yml), [coverage.yml](.github/workflows/coverage.yml) `100%`, [sonarqube.yml](.github/workflows/sonarqube.yml)) + Render Auto-Deploy |
 | Test Tooling | JUnit 5, Mockito, MockMvc, H2, JaCoCo `0.8.16` (`148` test executions / `121` test methods), Postman Collection (`140` requests) |
 
 ## Architecture & Data Flow
@@ -342,7 +342,7 @@ docker run --rm -p 10000:10000 \
 ### Continuous Deployment on Render
 
 - [render.yaml](render.yaml) configures a Docker Web Service (`healthCheckPath: /health`, `SPRING_PROFILES_ACTIVE=prod`) backed by an external Cloud MySQL 8.4 database (deployed on **Aiven MySQL**, connecting over TLS `sslMode=REQUIRED`).
-- On every PR to `main`, GitHub Actions enforces [pr-checks.yml](.github/workflows/pr-checks.yml) (commit messages, PR title format, and `pom.xml` version bump) alongside [ci.yml](.github/workflows/ci.yml) (`100%` JaCoCo coverage gate, SonarQube scan, Docker Compose validation, and multi-stage Docker build).
+- On every PR to `main`, GitHub Actions enforces [commit-check.yml](.github/workflows/commit-check.yml), [pr-title-check.yml](.github/workflows/pr-title-check.yml), [version-check.yml](.github/workflows/version-check.yml), [coverage.yml](.github/workflows/coverage.yml) (`100%` JaCoCo line/branch gate), and [sonarqube.yml](.github/workflows/sonarqube.yml).
 - Merging or pushing to `main` triggers Render's **Auto-Deploy**, rebuilds [Dockerfile](Dockerfile), checks `GET /health` (`200 {"database":"UP","status":"UP"}`), and updates https://task-management-api-bza7.onrender.com.
 
 ## Database Schema & Production Note
@@ -415,7 +415,7 @@ Jakarta Bean Validation rules (`required`, `maxLength`, `format`, `pattern`) are
 
 ```text
 task-management-api/
-├── .github/workflows/                   # pr-checks.yml (PR hygiene) & ci.yml (Maven 100% coverage, Sonar, Docker)
+├── .github/workflows/                   # Commit, PR title, version check, 100% coverage & SonarQube CI
 ├── docs/
 │   ├── design-patterns.md               # Verification & documentation of the 6 core design patterns
 │   └── solid-audit.md                   # SOLID audit report
