@@ -2,11 +2,13 @@ package com.taskmanager.integration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -256,6 +258,24 @@ class TaskManagementIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"))
                 .andExpect(jsonPath("$.database").value("UP"));
+    }
+
+    @Test
+    void shouldServeFrontendIndexPage_whenRequestingRoot() throws Exception {
+        MvcResult rootResult = mockMvc.perform(get("/"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String forwardedUrl = rootResult.getResponse().getForwardedUrl();
+        assertTrue(
+                "/index.html".equals(forwardedUrl) || "index.html".equals(forwardedUrl),
+                "Expected root to forward to index.html, got: " + forwardedUrl);
+
+        MvcResult pageResult = mockMvc.perform(get("/index.html"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_HTML))
+                .andReturn();
+
+        assertTrue(pageResult.getResponse().getContentAsString().contains("<title>Task Manager</title>"));
     }
 
     private long createUserViaHttp(String name, String email) throws Exception {

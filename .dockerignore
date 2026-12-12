@@ -13,6 +13,9 @@ postman
 prisma
 node_modules
 *.md
+docker-compose.yml
+Dockerfile.studio
+Dockerfile.studio.dockerignore
 
 docs
 postman
