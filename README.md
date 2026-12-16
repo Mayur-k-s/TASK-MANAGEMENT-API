@@ -1,772 +1,979 @@
 # Task Management API
 
-A production-ready Spring Boot REST API for managing users and the tasks assigned to them, persisted in **MySQL** using **Spring Data JPA** and **Hibernate**, packaged with multi-stage **Docker**, tested with **100% JaCoCo line & branch coverage**, and deployed continuously to **Render** with **Aiven Cloud MySQL**.
+[![Coverage](https://github.com/Mayur-k-s/TASK-MANAGEMENT-API/actions/workflows/coverage.yml/badge.svg)](https://github.com/Mayur-k-s/TASK-MANAGEMENT-API/actions/workflows/coverage.yml)
+[![SonarQube](https://github.com/Mayur-k-s/TASK-MANAGEMENT-API/actions/workflows/sonarqube.yml/badge.svg)](https://github.com/Mayur-k-s/TASK-MANAGEMENT-API/actions/workflows/sonarqube.yml)
+![Java 21](https://img.shields.io/badge/Java-21-orange)
+![Spring Boot 4.1.2](https://img.shields.io/badge/Spring%20Boot-4.1.2-brightgreen)
+![Coverage 100%](https://img.shields.io/badge/Coverage-100%25%20Line%20%26%20Branch-brightgreen)
+![License: Unspecified](https://img.shields.io/badge/License-Unspecified-lightgrey)
 
-- **Live API:** https://task-management-api-bza7.onrender.com (`/health`, `/api/users`, `/api/tasks`, plus built-in Web UI at `/` on the latest Compose/local build)
-- **Documentation:** [Architecture & Design Patterns](docs/design-patterns.md) · [SOLID Audit](docs/solid-audit.md) · [Concept Reference Guide](MASTER_GUIDE.md)
+A Spring Boot REST API and built-in web console for managing users and tasks in **MySQL** using **Spring Data JPA**, packaged with multi-stage **Docker**, verified at **100% JaCoCo line and branch coverage**, and deployed on **Render** backed by **Aiven Cloud MySQL**.
+
+- **Live Deployment:** https://task-management-api-bza7.onrender.com (Web UI at `/`, `/health`, `/api/users`, `/api/tasks`)
+
+## Table of Contents
+
+1. [About the Project](#about-the-project)
+2. [Features](#features)
+3. [Tech Stack and Tools](#tech-stack-and-tools)
+4. [Architecture and Technical Flow](#architecture-and-technical-flow)
+5. [Project Structure](#project-structure)
+6. [API Documentation](#api-documentation)
+7. [Database](#database)
+8. [Design Principles and Patterns](#design-principles-and-patterns)
+9. [Testing and Code Coverage](#testing-and-code-coverage)
+10. [Docker](#docker)
+11. [How to Run the Project](#how-to-run-the-project)
+12. [Ports and URLs Reference](#ports-and-urls-reference)
+13. [CI (Continuous Integration)](#ci-continuous-integration)
+14. [CD and Deployment](#cd-and-deployment)
+15. [Security and Configuration Notes](#security-and-configuration-notes)
+16. [Troubleshooting](#troubleshooting)
+17. [Future Improvements / Roadmap](#future-improvements--roadmap)
+18. [Contributing, License, and Author](#contributing-license-and-author)
+
+---
+
+## About the Project
+
+**Task Management API** solves the problem of tracking users and their assigned tasks with clean validation, relational integrity, dynamic filtering/sorting, and deterministic overdue detection across local and cloud environments.
+
+- **Who it is for:** Backend engineers, frontend/API consumers, and reviewers studying clean Spring Boot layered design, JPA Criteria queries, 100% test/coverage enforcement, Docker multi-stage packaging, and automated CI/CD.
+- **Core idea:** Every task belongs to an existing user (`user_id` foreign key). Controllers handle HTTP requests using validated Java `record` DTOs, services enforce domain rules using an injectable `Clock`, mappers isolate JPA entities from JSON contracts, and dynamic repository filters push `status`, `userId`, `priority`, `overdue`, and SQL sorting directly into MySQL in a single query.
+
+---
 
 ## Features
 
-- User CRUD and partial update operations (`POST`, `GET`, `PUT`, `PATCH`, `DELETE`)
-- Task CRUD and partial update operations (`POST`, `GET`, `PUT`, `PATCH`, `DELETE`)
-- Many-to-one lazy relationship between tasks and users (`user_id` foreign key to `users.id`)
-- Task due dates (`yyyy-MM-dd`) with computed `overdue` status via an injectable `Clock`
-- Task priorities (`LOW`, `MEDIUM`, `HIGH`) stored as strings with sensible defaults (`MEDIUM`)
-- Database-side filtering (`status`, `userId`, `priority`, `overdue`) and sorting (`priority`, `dueDate`) with N+1 prevention via `JOIN FETCH` and `@EntityGraph`
-- Request validation with field-level error messages (`@Valid`)
-- Service-level case-insensitive duplicate-email protection, user-task delete conflict protection, and database unique/foreign-key constraint handling (`409 Conflict`)
-- Automatic whitespace trimming on user names
-- MySQL persistence via Spring Data JPA + HikariCP connection pooling
-- Centralized JSON error responses (`400`, `404`, `405`, `409`, `415`, `500`, `503`)
-- Database-backed readiness endpoint (`GET /health`) and externalized CORS (`CORS_ALLOWED_ORIGINS`)
-- Built-in lightweight **Web Frontend** (`src/main/resources/static/index.html` at `/`) to manage users and tasks, test `PUT`/`PATCH` (including empty `{}` error handling), toggle priorities/due dates, filter & sort tasks, monitor `/health`, and inspect live JSON responses
-- Multi-stage Java 21 Docker build ([Dockerfile](Dockerfile)) + single-command **Docker Compose** stack ([docker-compose.yml](docker-compose.yml): MySQL 8.4 + Spring Boot API + Prisma Studio) + Render Blueprint ([render.yaml](render.yaml))
-- Interactive **Swagger UI** and OpenAPI 3.1 docs (`springdoc-openapi-starter-webmvc-ui`, enabled locally and in Docker Compose)
-- **Automated test suite** (`148` JUnit test executions across `121` test methods: `98` unit, `40` slice, `10` integration) enforced at **100% line & branch coverage** via JaCoCo `0.8.16`
-- Comprehensive **Postman collection** (`140` requests covering main flows, edge cases, `PATCH`, `dueDate`, `priority`, errors, and cleanup)
+### Implemented Features
 
-## Technology
+- **User Management (`/api/users`):**
+  - Full CRUD (`POST`, `GET` all, `GET` by ID, `PUT`, `PATCH`, `DELETE`).
+  - Automatic trimming of leading/trailing whitespace on `name` while enforcing pre-trim max length (`100`) and at least one Unicode letter (`\p{L}`).
+  - Case-insensitive email uniqueness enforced in both `UserService` and MySQL `UNIQUE` index (`409 Conflict` on conflicts, allowing a user to keep/re-case their own email).
+  - Referential delete protection: deleting a user who still owns tasks returns `409 Conflict`.
+- **Task Management (`/api/tasks`):**
+  - Full CRUD (`POST`, `GET` list, `GET` by ID, `PUT`, `PATCH`, `DELETE`).
+  - Sensible creation defaults (`status` -> `TODO`, `priority` -> `MEDIUM`) and `PUT` replacement defaults (`priority` -> `MEDIUM`, nullable `description` and `dueDate` can be cleared).
+  - Strict `PATCH` guard: rejects all-null or `{}` bodies with `400 Bad Request` (`"At least one field must be provided"`).
+  - User existence validation on task creation, replacement, and owner reassignment (`404 Not Found` if `userId` does not exist).
+- **Filtering, Sorting, and Due-Date Rules:**
+  - Dynamic `GET /api/tasks` filtering by `status` (`TODO`, `IN_PROGRESS`, `DONE`), `userId`, `priority` (`LOW`, `MEDIUM`, `HIGH`), and computed `overdue` (`true`/`false`).
+  - Database-side sorting via `?sort=priority` (`HIGH` -> `MEDIUM` -> `LOW` SQL `CASE`) or `?sort=dueDate` (soonest first, `NULL` due dates last), defaulting to `id` ascending.
+  - `JOIN FETCH` (`TaskRepositoryImpl`) and `@EntityGraph` (`TaskRepository.findById`) prevent N+1 SQL queries.
+  - Due-date scheduling check rejects past dates on create and when changed on update/patch, while permitting updates to existing overdue tasks when keeping their stored `dueDate`.
+- **Validation and Error Handling:**
+  - Bean Validation (`@Valid`) aggregating field errors in `GlobalExceptionHandler`.
+  - Structured JSON errors (`status`, `message`, optional `errors` map) covering `400`, `404`, `405`, `409`, `415`, `500`, and `503`.
+  - Dynamic enum error messages using `@EnumLabel` + `isEnum()`, plus explicit date format hints (`yyyy-MM-dd`).
+- **Health Check & Built-in Web Frontend:**
+  - `GET /health` executes `Connection.isValid(2)` against the active JDBC `DataSource` (`200 UP` vs `503 DOWN`).
+  - Static frontend served at `/` ([index.html](src/main/resources/static/index.html)) to manage users/tasks, test `PUT`/`PATCH`/`{}`, filter/sort tasks, check `/health`, and view live JSON responses.
+- **API Docs & Collection:**
+  - SpringDoc OpenAPI 3.1 + Swagger UI (`/swagger-ui.html`, `/v3/api-docs`), configurable via `SPRINGDOC_ENABLED`.
+  - Ready-to-run Postman collection ([Task-Management-API.postman_collection.json](postman/Task-Management-API.postman_collection.json)) with `140` requests across 4 folders.
 
-| Component | Technology |
-|---|---|
-| Language | Java 21 |
-| Framework | Spring Boot 4.1.2 |
-| Web / API | Spring MVC + Embedded Tomcat |
-| Persistence | Spring Data JPA + Hibernate + HikariCP |
-| Database | MySQL 8.x+ (`mysql-connector-j`) |
-| Validation | Jakarta Bean Validation (Hibernate Validator) |
-| JSON | Jackson 3 (`tools.jackson`) |
-| API Docs | SpringDoc OpenAPI / Swagger UI (`3.2.1`) |
-| Build | Maven / Maven Wrapper (`mvnw`) |
-| Containers | Docker multi-stage build ([Dockerfile](Dockerfile)), [Dockerfile.studio](Dockerfile.studio), and [docker-compose.yml](docker-compose.yml) (MySQL 8.4 + API + Prisma Studio) |
-| Cloud Hosting | Render Web Service (`render.yaml`) + Aiven Cloud MySQL 8.4 (TLS `sslMode=REQUIRED`) |
-| CI / CD | GitHub Actions ([commit-check.yml](.github/workflows/commit-check.yml), [pr-title-check.yml](.github/workflows/pr-title-check.yml), [version-check.yml](.github/workflows/version-check.yml), [coverage.yml](.github/workflows/coverage.yml) `100%`, [sonarqube.yml](.github/workflows/sonarqube.yml)) + Render Auto-Deploy |
-| Test Tooling | JUnit 5, Mockito, MockMvc, H2, JaCoCo `0.8.16` (`148` test executions / `121` test methods), Postman Collection (`140` requests) |
+### Explicitly Not Implemented
 
-## Architecture & Data Flow
+- **Pagination & Sorting by arbitrary fields:** `GET /api/tasks` and `GET /api/users` return unpaginated `List<...>` responses (`sort` only supports `priority` or `dueDate`). *(Not implemented)*
+- **Authentication & Authorization (Spring Security / JWT):** All endpoints are public; browser access is governed only by CORS (`CORS_ALLOWED_ORIGINS`). *(Not implemented)*
+- **Lombok:** DTOs use native Java `record`s and entities use explicit constructors/getters/setters. *(Not implemented)*
+- **Database Schema Migrations (Flyway / Liquibase):** Schema creation/updates rely on Hibernate `ddl-auto=${JPA_DDL_AUTO:update}`. *(Not implemented)*
+- **Automated Soft Deletes / Auditing Columns:** Deletes remove rows permanently (`DELETE FROM ...`). *(Not implemented)*
 
-### 1. System & Continuous Deployment Architecture
+---
+
+## Tech Stack and Tools
+
+| Tool / Library | Version | Why It Is Used |
+|---|---|---|
+| **Java** | `21` (LTS) | Core language (`<java.version>21</java.version>`), records, sealed interfaces, pattern matching |
+| **Spring Boot** | `4.1.2` | Auto-configuration, embedded Tomcat, externalized profiles (`default`, `prod`, `test`) |
+| **Spring WebMVC** | `7.0.10` | REST controllers (`@RestController`), `@RestControllerAdvice`, CORS registry, static UI serving |
+| **Spring Data JPA** | `4.1.2` | Repository abstractions, derived queries (`findByEmailIgnoreCase`), custom Criteria integration |
+| **Hibernate ORM** | `7.4.13.Final` | JPA entity persistence, `@Enumerated(EnumType.STRING)`, Criteria `JOIN FETCH` queries |
+| **Hibernate Validator** | `9.1.5.Final` | Jakarta Bean Validation (`@Valid`, `@NotBlank`, `@Size`, `@Email`, `@Pattern`, `@NotNull`) |
+| **HikariCP** | `7.0.2` | Production JDBC connection pool (`taskapi-pool`, configurable max pool size `10` local / `5` prod) |
+| **Jackson 3 (`tools.jackson`)** | `3.1.7` | JSON serialization/deserialization (`jackson-databind`) and `@JsonFormat` date parsing |
+| **MySQL & Driver** | Server `8.4` / `mysql-connector-j` `9.7.0` | Primary relational database (local MySQL / Compose `mysql:8.4` / Aiven Cloud MySQL 8.4) |
+| **H2 Database** | `2.4.240` | In-memory database in `MODE=MySQL` for fast, self-contained Maven/CI tests (`test` scope) |
+| **SpringDoc OpenAPI** | `3.2.1` | Generates OpenAPI 3.1 specs (`/v3/api-docs`) and serves interactive Swagger UI (`/swagger-ui.html`) |
+| **Lombok** | *Not implemented* | Intentionally omitted; uses Java `record` DTOs and explicit entity constructors/accessors |
+| **Maven & Wrapper** | Maven `3.9.12` / Wrapper `3.3.4` | Dependency management, build lifecycle, and `./mvnw` local/Docker parity |
+| **JUnit Jupiter** | `6.0.3` | Unit, slice, and integration tests using `@Tag`, `@Nested`, `@ParameterizedTest` |
+| **Mockito** | `5.23.0` | Isolated unit-test mocking with `-javaagent` configured in `maven-surefire-plugin` |
+| **JaCoCo** | `0.8.16` | Measures line/branch coverage and enforces `100%` `LINE` and `BRANCH` minimum during `verify` |
+| **Docker & Compose** | Multi-stage `Dockerfile` / Compose | Containerizes API, `mysql:8.4`, and Prisma Studio (`node:22-bookworm-slim`) |
+| **Prisma Studio** | CLI `6.19.3` (Node `22`) | Visual database table/row inspector configured in [prisma/schema.prisma](prisma/schema.prisma) and [Dockerfile.studio](Dockerfile.studio) |
+| **GitHub Actions & SonarCloud** | 5 workflows / `sonar-maven-plugin` `5.1.0.4751` | Enforces commit/PR/version rules, 100% test coverage, and SonarCloud static quality gate |
+| **Render** | Web Service (`render.yaml`) | Hosts the Dockerized Spring Boot API with `/health` monitoring and auto-deploy on `main` |
+| **Postman** | Collection v2.1 (`140` requests) | End-to-end API regression suite covering happy paths, edge cases, errors, and cleanup |
+
+---
+
+## Architecture and Technical Flow
+
+### 1. High-Level System Architecture
 
 ```mermaid
 flowchart LR
-    DEV["Developer Push / PR"] -->|"PR Checks: Commit, Title, Version, Coverage, Sonar"| GH["GitHub Actions (main)"]
-    GH -->|"Auto-Deploy on main"| RND["Render Web Service (Docker / port 10000)"]
-    CLIENTS["Clients: Postman / Newman / curl / Web Apps"] -->|"HTTPS JSON (/api/**, /health)"| RND
-    RND -->|"JDBC + TLS (sslMode=REQUIRED)"| CLOUDDB["Aiven Cloud MySQL 8.4 (defaultdb)"]
-    LOCAL["Local Dev / Docker (port 8080)"] -->|"JDBC (.env)"| LOCALDB["Local MySQL 8/9 (taskdb)"]
-    TESTS["./mvnw clean verify"] -->|"Spring Test Profile (test)"| H2["In-Memory H2 (MySQL Mode)"]
+    CLIENT["Clients: Web UI (/), Postman, curl, Frontend Apps"] -->|"HTTPS / JSON"| RENDER["Render Web Service (Docker / $PORT)"]
+    RENDER -->|"Spring Boot App (prod profile)"| APP["Task Management API"]
+    APP -->|"JDBC + TLS (sslMode=REQUIRED)"| AIVEN["Aiven Cloud MySQL 8.4 (defaultdb)"]
+
+    LOCALCLIENT["Local Browser / curl (localhost:8080)"] -->|"HTTP"| COMPOSEAPI["Compose api container (8080)"]
+    COMPOSEAPI -->|"Internal Docker Network (db:3306)"| COMPOSEDB["Compose db container (mysql:8.4 / host 3307)"]
+    STUDIO["Prisma Studio (localhost:5555)"] -->|"MySQL Inspection (db:3306)"| COMPOSEDB
+
+    TESTS["Maven Tests (./mvnw clean verify)"] -->|"application-test.properties"| H2["In-Memory H2 (MODE=MySQL)"]
 ```
 
-### 2. End-to-End Request & Data Flow Across All Layers
+### 2. Layered Architecture
 
 ```mermaid
 flowchart TD
-    REQ["HTTP Request (JSON / Query / Path Params / Origin)"] --> WEB
+    HTTP["Incoming HTTP Request"] --> WEB["Web Layer: Tomcat (0.0.0.0:PORT) -> WebCorsConfig -> Jackson 3 & @Valid"]
+    WEB -->|"Valid DTO / Params"| CTRL["Controllers: HealthController, UserController, TaskController"]
+    WEB -.->|"Malformed JSON / Validation / Type Mismatch"| ADVICE["GlobalExceptionHandler (@RestControllerAdvice)"]
 
-    subgraph WEB["Web & Validation Layer"]
-        FILTER["Embedded Tomcat (0.0.0.0:PORT) -> WebCorsConfig -> Jackson 3 & @Valid"]
+    CTRL -->|"Calls @Transactional methods"| SVC["Services: UserService, TaskService, DatabaseHealthService, UserLookup, TaskDueDateValidator"]
+    SVC <-->|"Converts Entity <-> DTO"| MAP["Mappers: UserMapper, TaskMapper"]
+    SVC -->|"Calls repository contracts"| REPO["Repositories: UserRepository, TaskRepository (+ Custom / Impl), TaskOwnershipQuery, TaskSpecifications, TaskSortStrategy"]
+    REPO -->|"HikariCP + Hibernate ORM"| DB["MySQL Database (users, tasks)"]
+
+    SVC -.->|"Throws ApiException subclasses"| ADVICE
+    DB -.->|"SQL Conflict (409) / Connection Error (503)"| ADVICE
+    ADVICE -->|"JSON Error Response"| OUT["HTTP JSON Response"]
+    CTRL -->|"200 / 201 / 204 / 503"| OUT
+```
+
+### 3. Sequence Diagram — Creating a Task (`POST /api/tasks`)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor C as Client
+    participant MVC as DispatcherServlet / @Valid
+    participant TC as TaskController
+    participant TS as TaskService
+    participant VAL as TaskDueDateValidator
+    participant UL as UserLookup
+    participant UR as UserRepository
+    participant TM as TaskMapper
+    participant TR as TaskRepository
+    participant DB as MySQL
+
+    C->>MVC: POST /api/tasks (JSON CreateTaskRequest)
+    MVC->>MVC: Deserialize JSON + validate @NotBlank/@Size/@NotNull
+    alt Bean validation fails
+        MVC-->>C: 400 Bad Request {"status":400,"message":"Validation failed","errors":{...}}
+    else Valid request
+        MVC->>TC: create(CreateTaskRequest)
+        TC->>TS: create(request)
+        TS->>VAL: validateNotPast(dueDate, null, LocalDate.now(clock))
+        alt dueDate < today
+            VAL-->>C: 400 Bad Request ("dueDate must not be in the past")
+        else dueDate valid or null
+            TS->>UL: findOrThrow(request.userId())
+            UL->>UR: findById(userId)
+            UR->>DB: SELECT * FROM users WHERE id = ?
+            alt User missing
+                DB-->>UL: empty
+                UL-->>C: 404 Not Found ("User {id} not found")
+            else User exists
+                DB-->>UL: User entity
+                TS->>TM: toEntity(request, owner)
+                TM-->>TS: Task entity (defaults TODO / MEDIUM)
+                TS->>TR: save(task)
+                TR->>DB: INSERT INTO tasks (...) VALUES (...)
+                DB-->>TR: Persisted Task with generated id
+                TS->>TM: toResponse(saved, today)
+                TM-->>TS: TaskResponse (computes overdue)
+                TS-->>TC: TaskResponse
+                TC-->>C: 201 Created + TaskResponse JSON
+            end
+        end
     end
-
-    subgraph CTRL["Controller Layer (DTOs & HTTP Only)"]
-        HC["HealthController (/health)"]
-        UC["UserController (/api/users)"]
-        TC["TaskController (/api/tasks)"]
-    end
-
-    subgraph SVC["Service Layer (@Transactional & Domain Rules)"]
-        DHS["DatabaseHealthService (isValid probe)"]
-        US["UserService"]
-        TS["TaskService (injectable Clock)"]
-        UL["UserLookup (404 check)"]
-        DDV["TaskDueDateValidator"]
-        PR["PatchRequest.requireChangedFields"]
-    end
-
-    subgraph MAP["Mapper Layer (DTO <-> Entity)"]
-        UM["UserMapper (trim name, User <-> UserResponse)"]
-        TM["TaskMapper (TODO/MEDIUM defaults, Task.isOverdue -> TaskResponse)"]
-    end
-
-    subgraph REPO["Repository & Criteria Layer"]
-        UR["UserRepository (findByEmailIgnoreCase)"]
-        TOQ["TaskOwnershipQuery (existsByUserId)"]
-        TR["TaskRepository (JpaRepository + Custom)"]
-        TRI["TaskRepositoryImpl (JOIN FETCH User + Strategy Registry)"]
-        SPEC["TaskSpecifications (withFilters non-null predicates)"]
-        STRAT["TaskSortStrategy (PrioritySort / DueDateSort)"]
-    end
-
-    subgraph DB["Persistence Layer"]
-        HIKARI["Hibernate ORM 7 + HikariCP Pool"]
-        MYSQL["MySQL 8/9 (users & tasks tables, FK user_id)"]
-    end
-
-    subgraph ERRH["Cross-Cutting Error Handling"]
-        ERR["GlobalExceptionHandler (@RestControllerAdvice)"]
-        ERES["JSON Error Response (400 / 404 / 405 / 409 / 415 / 503 / 500)"]
-    end
-
-    RES["HTTP JSON Response (200 / 201 / 204 / 503)"]
-
-    FILTER -->|"Valid Request DTO / Query Args"| CTRL
-    FILTER -.->|"Validation / Malformed JSON / Bad Param / CORS"| ERR
-
-    HC --> DHS
-    UC --> US
-    TC --> TS
-
-    US --> UL
-    US --> TOQ
-    US --> PR
-    TS --> UL
-    TS --> DDV
-    TS --> PR
-
-    US <-->|"Entity <-> DTO"| UM
-    TS <-->|"Entity <-> DTO"| TM
-
-    UL --> UR
-    US --> UR
-    TOQ --> TR
-    TS --> TR
-    TR --> TRI
-    TRI --> SPEC
-    TRI --> STRAT
-
-    UR --> HIKARI
-    TRI --> HIKARI
-    DHS --> HIKARI
-    HIKARI <-->|"JDBC / SQL"| MYSQL
-
-    UM -->|"UserResponse"| RES
-    TM -->|"TaskResponse (priority, dueDate, overdue)"| RES
-    DHS -->|"200 UP / 503 DOWN"| RES
-
-    SVC -.->|"BadRequest / NotFound / Conflict"| ERR
-    HIKARI -.->|"DataIntegrity (409) / Connection Failure (503)"| ERR
-    ERR --> ERES
 ```
 
-### 3. Design & Layer Decisions
-
-- **JPA `@Entity` classes (`User`, `Task`):** Replaced Java records because JPA requires non-final entities with a `protected` no-argument constructor and managed identity (`@GeneratedValue(strategy = GenerationType.IDENTITY)`). Enums (`TaskStatus`, `TaskPriority`) are stored with `@Enumerated(EnumType.STRING)` rather than ordinals so adding/reordering values cannot corrupt rows.
-- **`LAZY` `@ManyToOne` relationship:** `Task.user` uses `@ManyToOne(fetch = FetchType.LAZY, optional = false)` joined via `user_id` (`nullable = false`), with no `@OneToMany` collection on `User`. This avoids unintended eager graph loading while still enforcing foreign-key integrity at the database level.
-- **Spring Data JPA repositories & DB-side search:** `UserRepository` (`findByEmailIgnoreCase`) and `TaskRepository` (`TaskRepositoryCustom` / `TaskRepositoryImpl`, `TaskOwnershipQuery`) push filtering (`TaskSpecifications`) and sorting (`TaskSortStrategy` `CASE` expressions for `priority` ranking `HIGH -> MEDIUM -> LOW` and null-last `dueDate` ordering) into MySQL SQL queries, with `JOIN FETCH` on `Task.user` in `findByFilters` and `@EntityGraph(attributePaths = "user")` on `findById` to prevent N+1 SQL statements.
-- **Transactions & `open-in-view=false`:** Write service methods use `@Transactional` and read methods use `@Transactional(readOnly = true)`, completing entity-to-DTO mapping inside the transaction boundary so DB connections are released before JSON serialization.
-- **Database failure & constraint mapping:** `GlobalExceptionHandler` translates database constraint violations (`DataIntegrityViolationException`) into `409 Conflict` and runtime connection/transaction failures (`DataAccessResourceFailureException`, `CannotCreateTransactionException`) into `503 Service Unavailable` without exposing SQL or connection strings.
-- **Avoiding circular dependencies:** `TaskService` depends on `TaskRepository` and `UserLookup` (`UserRepository`), while `UserService` depends on `UserRepository`, `UserLookup`, and the narrow `TaskOwnershipQuery` slice rather than services injecting each other. See [docs/design-patterns.md](docs/design-patterns.md) for all six documented patterns.
-
-## Getting Started
-
-### Prerequisites
-
-- JDK 21 (or newer, compiled with `--release 21`)
-- MySQL 8.x (or newer, e.g. MySQL 9.x)
-
-### 1. Install and start MySQL (macOS)
-
-Install and start MySQL using Homebrew:
-
-```bash
-brew install mysql
-brew services start mysql
-```
-
-Verify MySQL is running:
-
-```bash
-mysql --version
-```
-
-### 2. Create the database and dedicated user
-
-Connect to MySQL as an admin user (for example `mysql -u root -p` or `mysql -u root` on a fresh local Homebrew install) and create a dedicated database and non-root user for the application:
-
-```sql
-CREATE DATABASE IF NOT EXISTS taskdb
-  CHARACTER SET utf8mb4
-  COLLATE utf8mb4_unicode_ci;
-
-CREATE USER IF NOT EXISTS 'taskuser'@'localhost' IDENTIFIED BY 'your_strong_password';
-GRANT ALL PRIVILEGES ON taskdb.* TO 'taskuser'@'localhost';
-FLUSH PRIVILEGES;
-```
-
-Always use a dedicated application user like `taskuser` rather than `root`.
-
-> Note: Existing `data/*.json` files from earlier versions are not imported; the MySQL database starts empty (`data/` remains ignored in `.gitignore`).
-
-### 3. Configure environment variables
-
-Copy `.env.example` to `.env` (`.env` is git-ignored and must never be committed) and set your actual password:
-
-```bash
-cp .env.example .env
-```
-
-`.env.example`:
-
-```dotenv
-# Copy to .env for local development (.env is git-ignored; never commit real secrets)
-# Local MySQL (leave DB_URL unset to default to jdbc:mysql://localhost:3306/${DB_NAME})
-# Cloud MySQL example: DB_URL=jdbc:mysql://your-host:3306/taskdb?sslMode=REQUIRED&serverTimezone=UTC
-DB_NAME=taskdb
-DB_USERNAME=taskuser
-DB_PASSWORD=change_me
-# Prisma Studio (optional; points to either local MySQL or Aiven cloud MySQL):
-# PRISMA_DATABASE_URL="mysql://taskuser:change_me@localhost:3306/taskdb"
-# Cloud Aiven example:
-# PRISMA_DATABASE_URL="mysql://avnadmin:change_me@your-host:18820/defaultdb?sslaccept=accept_invalid_certs"
-# PORT=8080
-# CORS_ALLOWED_ORIGINS=http://localhost:3000,http://localhost:8080
-```
-
-Load the environment variables into your shell before starting the app:
-
-```bash
-set -a
-source .env
-set +a
-```
-
-`DB_PASSWORD` intentionally has no default in `application.properties`, so the application fails loudly if it is omitted. Never hard-code database passwords in `application.properties` or Java source files.
-
-### 4. Run the application
-
-macOS/Linux:
-
-```bash
-./mvnw spring-boot:run
-```
-
-Windows:
-
-```bat
-mvnw.cmd spring-boot:run
-```
-
-Without the Maven Wrapper:
-
-```bash
-mvn spring-boot:run
-```
-
-The API starts at `http://localhost:8080` (`0.0.0.0`). The application name and port can be configured via environment variables (`SPRING_APPLICATION_NAME`, `PORT` or `SERVER_PORT`):
-
-```bash
-PORT=9090 ./mvnw spring-boot:run
-```
-
-### Build & Compile Check
-
-```bash
-./mvnw clean package
-java -jar target/task-management-api-0.1.5-SNAPSHOT.jar
-```
-
-Compile check:
-
-```bash
-./mvnw -q compile
-```
-
-Run tests and full coverage check (`./mvnw clean verify` uses H2 in-memory with no MySQL or `.env` needed; see [Testing](#testing) below):
-
-```bash
-./mvnw clean verify
-```
-
-## Docker & Cloud Deployment (Render + Cloud MySQL)
-
-### Run Everything with Docker Compose (Single Command)
-
-Run the full local stack (MySQL 8.4 `db` + Spring Boot `api` with Web UI & Swagger UI + `prisma-studio`) in one command without touching local Homebrew MySQL or Cloud credentials in `.env`:
-
-```bash
-docker compose up --build
-```
-
-Once healthy, open:
-- **Web Frontend UI:** http://localhost:8080/
-- **API Health Check:** http://localhost:8080/health (`{"status":"UP","database":"UP"}`)
-- **Swagger UI:** http://localhost:8080/swagger-ui.html
-- **Prisma Studio (DB UI):** http://localhost:5555
-
-Optional port overrides (if `8080`, `5555`, or `3307` are already busy locally):
-
-```bash
-PORT=18080 PRISMA_STUDIO_PORT=15555 DB_HOST_PORT=13307 docker compose up --build
-```
-
-Stop containers (keep persistent MySQL volume `mysql_data`), or reset data cleanly (`-v`):
-
-```bash
-docker compose down
-docker compose down -v
-```
-
-### Run Standalone API Container with Docker
-
-Build the multi-stage Java 21 image (this runs `./mvnw -B clean verify` inside the builder stage):
-
-```bash
-docker build -t task-management-api:local .
-```
-
-Run the container against a MySQL database (`SPRING_PROFILES_ACTIVE=prod` is enabled by default in `Dockerfile`, binding to `0.0.0.0:${PORT:-8080}`):
-
-```bash
-docker run --rm -p 10000:10000 \
-  -e PORT=10000 \
-  -e DB_URL="jdbc:mysql://host.docker.internal:3306/taskdb?allowPublicKeyRetrieval=true&useSSL=false" \
-  -e DB_NAME=taskdb \
-  -e DB_USERNAME=taskuser \
-  -e DB_PASSWORD="your_password" \
-  -e CORS_ALLOWED_ORIGINS="http://localhost:3000,http://localhost:8080" \
-  task-management-api:local
-```
-
-### Environment Variables
-
-| Variable | Required | Default (Local / Prod) | Purpose |
-|---|---|---|---|
-| `DB_URL` | Cloud MySQL | `jdbc:mysql://localhost:3306/${DB_NAME:taskdb}` | Full JDBC URL (set with `?sslMode=REQUIRED&serverTimezone=UTC` for cloud MySQL) |
-| `DB_NAME` | Local | `taskdb` | Schema name used when `DB_URL` is omitted |
-| `DB_USERNAME` | Yes (or default) | `taskuser` | Database user |
-| `DB_PASSWORD` | **Yes** (no default) | *(fails startup if missing)* | Database password |
-| `PORT` | Injected by Render | `8080` | HTTP server port (`server.address=0.0.0.0`) |
-| `SPRING_PROFILES_ACTIVE` | Prod / Docker | `default` locally / `prod` in Docker | Activates `application-prod.properties` (stdout logging, pool size `5`, graceful shutdown) |
-| `CORS_ALLOWED_ORIGINS` | Optional | `http://localhost:3000,http://localhost:8080` | Comma-separated allowed browser origins for `/api/**` |
-| `SPRINGDOC_ENABLED` | Optional | `true` locally / `false` in `prod` | Enables `/swagger-ui.html` and `/v3/api-docs` in production when set to `true` |
-
-### Continuous Deployment on Render
-
-- [render.yaml](render.yaml) configures a Docker Web Service (`healthCheckPath: /health`, `SPRING_PROFILES_ACTIVE=prod`) backed by an external Cloud MySQL 8.4 database (deployed on **Aiven MySQL**, connecting over TLS `sslMode=REQUIRED`).
-- On every PR to `main`, GitHub Actions enforces [commit-check.yml](.github/workflows/commit-check.yml), [pr-title-check.yml](.github/workflows/pr-title-check.yml), [version-check.yml](.github/workflows/version-check.yml), [coverage.yml](.github/workflows/coverage.yml) (`100%` JaCoCo line/branch gate), and [sonarqube.yml](.github/workflows/sonarqube.yml).
-- Merging or pushing to `main` triggers Render's **Auto-Deploy**, rebuilds [Dockerfile](Dockerfile), checks `GET /health` (`200 {"database":"UP","status":"UP"}`), and updates https://task-management-api-bza7.onrender.com.
-
-## Database Schema & Production Note
-
-Hibernate creates and updates the `users` and `tasks` tables on startup (`spring.jpa.hibernate.ddl-auto=${JPA_DDL_AUTO:update}` in [application.properties](src/main/resources/application.properties) and [application-prod.properties](src/main/resources/application-prod.properties)).
-
-This is convenient for local development, **not** recommended for production because `ddl-auto=update` cannot safely track renames, drops, rollback history, or data backfills. In production, set `spring.jpa.hibernate.ddl-auto=validate` (or `none`) and manage schema changes explicitly with versioned SQL migrations such as **Flyway** or **Liquibase**.
-
-### Tables & ER Diagram
+### 4. Database Entity-Relationship Diagram
 
 ```mermaid
 erDiagram
     users ||--o{ tasks : "owns (user_id)"
     users {
         BIGINT id PK "AUTO_INCREMENT"
-        VARCHAR name "VARCHAR(100), NOT NULL"
-        VARCHAR email UK "VARCHAR(254), NOT NULL, UNIQUE"
+        VARCHAR name "NOT NULL, max 100"
+        VARCHAR email UK "NOT NULL, UNIQUE, max 254"
     }
     tasks {
         BIGINT id PK "AUTO_INCREMENT"
-        VARCHAR title "VARCHAR(100), NOT NULL"
-        VARCHAR description "VARCHAR(500), NULL"
+        VARCHAR title "NOT NULL, max 100"
+        VARCHAR description "NULLABLE, max 500"
         ENUM status "TODO | IN_PROGRESS | DONE"
         BIGINT user_id FK "NOT NULL -> users.id"
-        DATE due_date "NULL"
+        DATE due_date "NULLABLE"
         ENUM priority "LOW | MEDIUM | HIGH"
     }
 ```
 
-- **`users`**: `id` (`BIGINT AUTO_INCREMENT PK`), `name` (`VARCHAR(100) NOT NULL`), `email` (`VARCHAR(254) NOT NULL UNIQUE`)
-- **`tasks`**: `id` (`BIGINT AUTO_INCREMENT PK`), `title` (`VARCHAR(100) NOT NULL`), `description` (`VARCHAR(500) NULL`), `status` (`ENUM('DONE','IN_PROGRESS','TODO') NOT NULL`), `user_id` (`BIGINT NOT NULL FK -> users(id)`), `due_date` (`DATE NULL`), `priority` (`ENUM('HIGH','LOW','MEDIUM') NOT NULL`)
+### 5. CI/CD Pipeline Flow
 
-### Inspect Tables & Live Data in Prisma Studio
+```mermaid
+flowchart LR
+    DEV["Developer Push / PR"] --> PR{"Pull Request Workflows"}
+    PR --> CC["commit-check.yml: Conventional commit regex"]
+    PR --> PT["pr-title-check.yml: Conventional PR title"]
+    PR --> VC["version-check.yml: pom.xml > origin/main"]
+    PR --> COV["coverage.yml: mvn -B verify (100% JaCoCo) + artifact"]
+    PR --> SQ["sonarqube.yml: mvn verify + SonarCloud Quality Gate"]
 
-[prisma/schema.prisma](prisma/schema.prisma) mirrors the Hibernate-managed MySQL schema (read/visual inspection only; Hibernate still owns schema DDL).
+    MERGE["Merge / Push to main"] --> MAINCI["main CI: coverage.yml + sonarqube.yml"]
+    MAINCI --> RENDER["Render Auto-Deploy (Dockerfile build)"]
+    RENDER --> PROBE["GET /health == 200 UP"]
+    PROBE --> LIVE["Live on onrender.com"]
+```
 
-1. Add `PRISMA_DATABASE_URL` to your git-ignored `.env` (pointing to either **Aiven Cloud MySQL** or **local MySQL**):
-   ```dotenv
-   # Aiven Cloud MySQL:
-   PRISMA_DATABASE_URL="mysql://avnadmin:<YOUR_AIVEN_PASSWORD>@mysql-2dd9a481-mayur-task-api-2026.c.aivencloud.com:18820/defaultdb?sslaccept=accept_invalid_certs"
-   # Or local MySQL:
-   # PRISMA_DATABASE_URL="mysql://taskuser:<YOUR_LOCAL_PASSWORD>@localhost:3306/taskdb"
-   ```
-2. Launch Prisma Studio in your browser (`http://localhost:5555`):
-   ```bash
-   npx --yes prisma@6 studio
-   ```
+### 6. Deployment Diagram
 
-## Troubleshooting
+```mermaid
+flowchart TB
+    subgraph CLOUD["Production Cloud"]
+        RWS["Render Web Service (Free Docker Plan, PORT env, non-root app user)"]
+        ACM["Aiven Cloud MySQL 8.4 (defaultdb, port 18820, sslMode=REQUIRED)"]
+        RWS -->|"JDBC over TLS"| ACM
+    end
 
-| Symptom / Error | Likely Cause | Fix |
-|---|---|---|
-| `Communications link failure` / `Connection refused` | MySQL server is not running or not listening on `localhost:3306` | Run `brew services start mysql` (or verify `lsof -nP -iTCP:3306`) |
-| `Access denied for user 'taskuser'@'localhost'` | Wrong `DB_USERNAME`/`DB_PASSWORD` or missing grants | Verify the user/password in MySQL and `.env`, then re-run `GRANT ALL PRIVILEGES ON taskdb.* ...` and reload `.env` |
-| `Unknown database 'taskdb'` | The target database has not been created yet | Run `CREATE DATABASE taskdb;` or check `DB_NAME` in `.env` |
-| `Could not resolve placeholder 'DB_PASSWORD'` | `DB_PASSWORD` was not exported in the shell | Run `set -a; source .env; set +a` in the terminal where you launch Maven |
-| `Failed to determine a suitable driver class` | `mysql-connector-j` is missing or `spring.datasource.url` is blank | Verify `com.mysql:mysql-connector-j` is in `pom.xml` and `spring.datasource.url` starts with `jdbc:mysql://` |
+    subgraph LOCALCOMPOSE["Local Docker Compose Network"]
+        API["api container (port 8080, SPRINGDOC_ENABLED=true)"]
+        DB["db container (mysql:8.4, internal 3306 / host 3307, volume mysql_data)"]
+        PS["prisma-studio container (node:22-bookworm-slim, port 5555)"]
+        API -->|"jdbc:mysql://db:3306/taskdb"| DB
+        PS -->|"mysql://db:3306/taskdb"| DB
+    end
+```
 
-## Swagger UI & OpenAPI Docs
-
-When running locally (or on Render with `SPRINGDOC_ENABLED=true`; disabled by default under the `prod` profile in [application-prod.properties](src/main/resources/application-prod.properties)), interactive API documentation is available at:
-
-- **Swagger UI:** http://localhost:8080/swagger-ui.html
-- **OpenAPI 3.1 JSON:** http://localhost:8080/v3/api-docs
-- **OpenAPI 3.1 YAML:** http://localhost:8080/v3/api-docs.yaml
-
-Jakarta Bean Validation rules (`required`, `maxLength`, `format`, `pattern`) are reflected automatically in the Swagger UI request schemas.
+---
 
 ## Project Structure
 
 ```text
 task-management-api/
-├── .github/workflows/                   # Commit, PR title, version check, 100% coverage & SonarQube CI
+├── .github/workflows/
+│   ├── commit-check.yml                  # Validates conventional commit messages on PRs
+│   ├── pr-title-check.yml                # Validates PR title follows type(scope): message
+│   ├── version-check.yml                 # Enforces pom.xml version bump on PRs to main
+│   ├── coverage.yml                      # Runs mvn -B verify, JaCoCo 100% gate, and uploads report artifact
+│   └── sonarqube.yml                     # Runs Maven SonarCloud scan & waits for Quality Gate
 ├── docs/
-│   ├── design-patterns.md               # Verification & documentation of the 6 core design patterns
-│   └── solid-audit.md                   # SOLID audit report
-├── pom.xml
-├── Dockerfile
-├── Dockerfile.studio
-├── Dockerfile.studio.dockerignore
-├── docker-compose.yml
-├── .dockerignore
-├── render.yaml
-├── .env.example
-├── README.md
-├── MASTER_GUIDE.md
-├── mvnw / mvnw.cmd
+│   ├── design-patterns.md                # Documents verified architectural & design patterns
+│   └── solid-audit.md                    # Point-in-time SOLID principles audit report
 ├── postman/
-│   └── Task-Management-API.postman_collection.json
+│   └── Task-Management-API.postman_collection.json   # 140-request regression & edge-case collection
 ├── prisma/
-│   └── schema.prisma                      # Mirrors MySQL schema for Prisma Studio inspection
-└── src/main/
-    ├── java/com/taskmanager/
-    │   ├── TaskManagerApplication.java
-    │   ├── config/              # WebCorsConfig
-    │   ├── controller/          # UserController, TaskController, HealthController
-    │   ├── dto/
-    │   │   ├── request/         # PatchRequest & Create/Update/Patch request records
-    │   │   └── response/        # UserResponse, TaskResponse
-    │   ├── exception/
-    │   │   ├── GlobalExceptionHandler.java
-    │   │   └── unchecked/       # ApiException, BadRequestException, ResourceNotFoundException, EmailConflictException, UserTaskConflictException
-    │   ├── mapper/              # UserMapper, TaskMapper
-    │   ├── model/               # User (@Entity), Task (@Entity), TaskStatus, TaskPriority, TaskSort, EnumLabel
-    │   ├── repository/          # UserRepository, TaskRepository (+ Custom/Impl), TaskOwnershipQuery, TaskSpecifications, TaskSortStrategy impls
-    │   └── service/             # UserService, TaskService, UserLookup, TaskDueDateValidator, DatabaseHealthService
-    └── resources/
-        ├── application.properties
-        ├── application-prod.properties
-        └── static/
-            └── index.html           # Built-in Web UI served at /
-src/test/
-├── java/com/taskmanager/
-│   ├── config/                             # @Tag("unit") WebCorsConfigTest
-│   ├── controller/                         # @Tag("slice") @WebMvcTest tests
-│   ├── dto/request/                        # @Tag("unit") PatchRequestTest
-│   ├── exception/                          # @Tag("unit") GlobalExceptionHandlerTest
-│   ├── integration/                        # @Tag("integration") full-app tests
-│   ├── mapper/                             # @Tag("unit") mapper tests
-│   ├── model/                              # @Tag("unit") TaskTest, TaskSortTest
-│   ├── repository/                         # @Tag("slice") @DataJpaTest & unit TaskRepositoryImplTest
-│   ├── service/                            # @Tag("unit") service, health, lookup & due-date validator tests
-│   └── testsupport/                        # Shared immutable test fixtures & fixed clock
-└── resources/
-    └── application-test.properties         # H2 in-memory MySQL mode (@ActiveProfiles("test"))
+│   └── schema.prisma                     # Mirrors Hibernate MySQL tables for Prisma Studio viewing
+├── src/
+│   ├── main/
+│   │   ├── java/com/taskmanager/
+│   │   │   ├── TaskManagerApplication.java           # Spring Boot entry point & @Bean Clock wiring
+│   │   │   ├── config/WebCorsConfig.java             # Externalized CORS mapping for /api/**
+│   │   │   ├── controller/                           # HealthController, UserController, TaskController
+│   │   │   ├── dto/request/                          # Validated request records & sealed PatchRequest
+│   │   │   ├── dto/response/                         # UserResponse, TaskResponse records
+│   │   │   ├── exception/
+│   │   │   │   ├── GlobalExceptionHandler.java       # Unified JSON error mapping (@RestControllerAdvice)
+│   │   │   │   └── unchecked/                        # ApiException base & 400/404/409 subclasses
+│   │   │   ├── mapper/                               # UserMapper, TaskMapper (DTO <-> Entity)
+│   │   │   ├── model/                                # User, Task (@Entity), TaskStatus, TaskPriority, TaskSort, @EnumLabel
+│   │   │   ├── repository/                           # UserRepository, TaskRepository (+ Custom/Impl), TaskOwnershipQuery, TaskSpecifications, Sort Strategies
+│   │   │   └── service/                              # UserService, TaskService, UserLookup, TaskDueDateValidator, DatabaseHealthService
+│   │   └── resources/
+│   │       ├── application.properties                # Base config (local MySQL defaults, HikariCP, logging)
+│   │       ├── application-prod.properties           # Production profile (0.0.0.0:$PORT, stdout, error hiding, Swagger toggle)
+│   │       └── static/index.html                     # Built-in Web Frontend UI served at GET /
+│   └── test/
+│       ├── java/com/taskmanager/
+│       │   ├── config/                               # WebCorsConfigTest (unit)
+│       │   ├── controller/                           # @WebMvcTest controller slices (Health, User, Task)
+│       │   ├── dto/request/                          # PatchRequestTest (unit)
+│       │   ├── exception/                            # GlobalExceptionHandlerTest (unit)
+│       │   ├── integration/                          # TaskManagementIntegrationTest (@SpringBootTest end-to-end)
+│       │   ├── mapper/                               # TaskMapperTest, UserMapperTest (unit)
+│       │   ├── model/                                # TaskTest, TaskSortTest (unit)
+│       │   ├── repository/                           # @DataJpaTest slices + TaskRepositoryImplTest
+│       │   ├── service/                              # Service, Lookup, DueDateValidator, DatabaseHealth unit tests
+│       │   └── testsupport/TestFixtures.java         # Shared test builders, JSON helpers, and FIXED_CLOCK
+│       └── resources/application-test.properties     # H2 in-memory MySQL-mode configuration
+├── .dockerignore                             # Excludes local files, docs, secrets, and Compose files from API image
+├── .env.example                              # Template of environment variables (copy to .env locally)
+├── .gitignore                                # Ignores target/, .env, logs/, IDE folders, node_modules/
+├── Dockerfile                                # Multi-stage Java 21 Maven build + Alpine JRE runtime
+├── Dockerfile.studio                         # Node 22 Bookworm image running Prisma Studio on port 5555
+├── Dockerfile.studio.dockerignore            # Keeps Prisma Studio Docker build context strictly to prisma/schema.prisma
+├── docker-compose.yml                        # Single-command local stack: db (mysql:8.4) + api + prisma-studio
+├── MASTER_GUIDE.md                           # Early milestone learning & architecture reference guide
+├── mvnw / mvnw.cmd / .mvn/                   # Maven Wrapper scripts & configuration (Maven 3.9.12)
+├── pom.xml                                   # Maven project definition, Java 21, Spring Boot 4.1.2, JaCoCo 100% gate
+└── render.yaml                               # Render Infrastructure Blueprint (Docker Web Service + /health check)
 ```
 
-## API Overview
+---
 
-Base URL: `http://localhost:8080`
+## API Documentation
 
-### Health Check
+Base URLs:
+- **Local / Docker Compose:** `http://localhost:8080`
+- **Production (Render):** `https://task-management-api-bza7.onrender.com`
+- **Built-in Web Frontend:** `GET /` serves [index.html](src/main/resources/static/index.html) directly.
 
-| Method | Endpoint | Success | Error | Response Body |
-|---|---|---|---|---|
-| `GET` | `/health` | `200 OK` | `503 Service Unavailable` | `{"status":"UP","database":"UP"}` / `{"status":"DOWN","database":"DOWN"}` |
+### Complete Endpoint Reference
 
-### Users
+| Method | URL | Description | Request Body / Query Params | Success Response | Possible Status Codes |
+|---|---|---|---|---|---|
+| `GET` | `/health` | Check app & DB connectivity | None | `{"status":"UP","database":"UP"}` | `200`, `503` |
+| `GET` | `/api/users` | List all users | None | `List<UserResponse>` | `200`, `503` |
+| `GET` | `/api/users/{id}` | Get user by ID | Path `id` (`Long`) | `UserResponse` | `200`, `400`, `404`, `503` |
+| `POST` | `/api/users` | Create a new user | `CreateUserRequest` (`name`, `email`) | `UserResponse` | `201`, `400`, `409`, `415`, `503` |
+| `PUT` | `/api/users/{id}` | Replace all fields of a user | Path `id`, `UpdateUserRequest` (`name`, `email`) | `UserResponse` | `200`, `400`, `404`, `409`, `415`, `503` |
+| `PATCH` | `/api/users/{id}` | Partially update a user | Path `id`, `PatchUserRequest` (`name?`, `email?`) | `UserResponse` | `200`, `400`, `404`, `409`, `415`, `503` |
+| `DELETE` | `/api/users/{id}` | Delete a user (if no tasks) | Path `id` (`Long`) | Empty body | `204`, `400`, `404`, `409`, `503` |
+| `GET` | `/api/tasks` | Search, filter & sort tasks | Query: `status?`, `userId?`, `priority?`, `overdue?`, `sort?` | `List<TaskResponse>` | `200`, `400`, `503` |
+| `GET` | `/api/tasks/{id}` | Get task by ID | Path `id` (`Long`) | `TaskResponse` | `200`, `400`, `404`, `503` |
+| `POST` | `/api/tasks` | Create a new task | `CreateTaskRequest` | `TaskResponse` | `201`, `400`, `404`, `415`, `503` |
+| `PUT` | `/api/tasks/{id}` | Replace all fields of a task | Path `id`, `UpdateTaskRequest` | `TaskResponse` | `200`, `400`, `404`, `415`, `503` |
+| `PATCH` | `/api/tasks/{id}` | Partially update a task | Path `id`, `PatchTaskRequest` | `TaskResponse` | `200`, `400`, `404`, `415`, `503` |
+| `DELETE` | `/api/tasks/{id}` | Delete a task | Path `id` (`Long`) | Empty body | `204`, `400`, `404`, `503` |
 
-| Method | Endpoint | Success | Response Body |
-|---|---|---|---|
-| `POST` | `/api/users` | `201 Created` | `UserResponse` (`id`, `name`, `email`) |
-| `GET` | `/api/users` | `200 OK` | `List<UserResponse>` |
-| `GET` | `/api/users/{id}` | `200 OK` | `UserResponse` |
-| `PUT` | `/api/users/{id}` | `200 OK` | `UserResponse` |
-| `PATCH` | `/api/users/{id}` | `200 OK` | `UserResponse` (partial update; at least one field required) |
-| `DELETE` | `/api/users/{id}` | `204 No Content` | Empty body |
+*(Unknown endpoints return `404` and unsupported HTTP methods such as `PATCH /api/users` return `405`.)*
 
-Create or replace a user (`POST` / `PUT`), or partially update (`PATCH` with `name` and/or `email`):
+### Example Requests and Responses
 
+#### `GET /health`
+Response (`200 OK`):
 ```json
 {
-  "name": "Mayur",
+  "status": "UP",
+  "database": "UP"
+}
+```
+Response (`503 Service Unavailable`):
+```json
+{
+  "status": "DOWN",
+  "database": "DOWN"
+}
+```
+
+#### `POST /api/users`
+Request:
+```json
+{
+  "name": "  Mayur K  ",
+  "email": "mayur@example.com"
+}
+```
+Response (`201 Created`):
+```json
+{
+  "id": 1,
+  "name": "Mayur K",
   "email": "mayur@example.com"
 }
 ```
 
-### Tasks
-
-| Method | Endpoint | Success | Response Body |
-|---|---|---|---|
-| `POST` | `/api/tasks` | `201 Created` | `TaskResponse` (`id`, `title`, `description`, `status`, `userId`, `dueDate`, `priority`, `overdue`) |
-| `GET` | `/api/tasks` | `200 OK` | `List<TaskResponse>` |
-| `GET` | `/api/tasks/{id}` | `200 OK` | `TaskResponse` |
-| `PUT` | `/api/tasks/{id}` | `200 OK` | `TaskResponse` |
-| `PATCH` | `/api/tasks/{id}` | `200 OK` | `TaskResponse` (partial update; at least one field required) |
-| `DELETE` | `/api/tasks/{id}` | `204 No Content` | Empty body |
-
-Create a task:
-
+#### `GET /api/users` and `GET /api/users/{id}`
+`GET /api/users` Response (`200 OK`):
+```json
+[
+  {
+    "id": 1,
+    "name": "Mayur K",
+    "email": "mayur@example.com"
+  }
+]
+```
+`GET /api/users/1` Response (`200 OK`):
 ```json
 {
-  "title": "Write README",
-  "description": "Document the API",
+  "id": 1,
+  "name": "Mayur K",
+  "email": "mayur@example.com"
+}
+```
+
+#### `PUT /api/users/{id}` and `PATCH /api/users/{id}`
+`PUT /api/users/1` Request (all fields required):
+```json
+{
+  "name": "Mayur Updated",
+  "email": "mayur.updated@example.com"
+}
+```
+`PATCH /api/users/1` Request (at least one non-null field):
+```json
+{
+  "name": "Mayur Patched"
+}
+```
+Response (`200 OK`):
+```json
+{
+  "id": 1,
+  "name": "Mayur Patched",
+  "email": "mayur.updated@example.com"
+}
+```
+
+#### `DELETE /api/users/{id}` and `DELETE /api/tasks/{id}`
+Response (`204 No Content`): empty response body. *(Deleting a user with tasks returns `409 Conflict`.)*
+
+#### `POST /api/tasks`
+Request (`status` defaults to `TODO`, `priority` defaults to `MEDIUM`, `description` and `dueDate` optional):
+```json
+{
+  "title": "Deploy API to Render",
+  "description": "Verify /health endpoint after deployment",
   "status": "TODO",
   "userId": 1,
   "dueDate": "2026-12-20",
   "priority": "HIGH"
 }
 ```
+Response (`201 Created`):
+```json
+{
+  "id": 1,
+  "title": "Deploy API to Render",
+  "description": "Verify /health endpoint after deployment",
+  "status": "TODO",
+  "userId": 1,
+  "dueDate": "2026-12-20",
+  "priority": "HIGH",
+  "overdue": false
+}
+```
 
-- On `POST /api/tasks`, `description`, `status`, `dueDate`, and `priority` are optional (`status` defaults to `TODO`; `priority` defaults to `MEDIUM`).
-- On `PUT /api/tasks/{id}`, `status` is **required** (`@NotNull`); `description` and `dueDate` are optional (can be cleared to `null`); omitted `priority` defaults to `MEDIUM`; and `userId` can reassign the task to another existing user.
-- On `PATCH /api/tasks/{id}`, only non-null fields are updated (`null` leaves the stored value unchanged); at least one field must be provided.
-- `overdue` is a computed boolean returned in responses (`dueDate != null`, `dueDate < today`, and `status != DONE`) and is never stored as a database column.
+#### `GET /api/tasks` and `GET /api/tasks/{id}`
+Example queries:
+- `GET /api/tasks`
+- `GET /api/tasks?status=TODO&userId=1&priority=HIGH&overdue=false&sort=priority`
+- `GET /api/tasks?sort=dueDate`
 
-### Task Statuses
+`GET /api/tasks` Response (`200 OK`):
+```json
+[
+  {
+    "id": 1,
+    "title": "Deploy API to Render",
+    "description": "Verify /health endpoint after deployment",
+    "status": "TODO",
+    "userId": 1,
+    "dueDate": "2026-12-20",
+    "priority": "HIGH",
+    "overdue": false
+  }
+]
+```
 
-- `TODO`
-- `IN_PROGRESS`
-- `DONE`
+#### `PUT /api/tasks/{id}` and `PATCH /api/tasks/{id}`
+`PUT /api/tasks/1` Request (`title`, `status`, `userId` required; omit or set `null` on `description`/`dueDate` to clear them; omitted `priority` defaults to `MEDIUM`):
+```json
+{
+  "title": "Deploy API to Render",
+  "description": null,
+  "status": "IN_PROGRESS",
+  "userId": 1,
+  "dueDate": "2026-12-24",
+  "priority": "HIGH"
+}
+```
+`PATCH /api/tasks/1` Request (only non-null fields change; `{}` returns `400 Bad Request`):
+```json
+{
+  "status": "DONE"
+}
+```
+Response (`200 OK`):
+```json
+{
+  "id": 1,
+  "title": "Deploy API to Render",
+  "description": null,
+  "status": "DONE",
+  "userId": 1,
+  "dueDate": "2026-12-24",
+  "priority": "HIGH",
+  "overdue": false
+}
+```
 
-### Task Priorities
+### Swagger / OpenAPI and Postman Collection
 
-- `LOW`
-- `MEDIUM` *(default when omitted)*
-- `HIGH`
+- **Swagger UI:** `/swagger-ui.html` (e.g. `http://localhost:8080/swagger-ui.html`)
+- **OpenAPI 3.1 JSON / YAML:** `/v3/api-docs` and `/v3/api-docs.yaml`
+- **Production toggle:** Enabled locally (`default` Spring profile) and in `docker-compose.yml` (`SPRINGDOC_ENABLED=true`). Disabled by default when `SPRING_PROFILES_ACTIVE=prod` ([application-prod.properties](src/main/resources/application-prod.properties#L28-L29)); set `SPRINGDOC_ENABLED=true` in Render/Docker env vars to expose Swagger UI in `prod`.
+- **Postman Collection:** [postman/Task-Management-API.postman_collection.json](postman/Task-Management-API.postman_collection.json) contains **140 requests** across 4 ordered folders:
+  1. `1. Users - Main & Edge Cases` (`16` requests)
+  2. `2. Tasks - Main & Edge Cases` (`40` requests)
+  3. `3. Error & Validation Cases` (`65` requests)
+  4. `4. Cleanup & Verification` (`19` requests)
+  - **How to use:** In Postman, click **Import** -> select [Task-Management-API.postman_collection.json](postman/Task-Management-API.postman_collection.json) -> set collection variable `baseUrl` (`http://localhost:8080` or `https://task-management-api-bza7.onrender.com`) -> run the whole collection in order via **Collection Runner**, or run headless with Newman:
+    ```bash
+    npx --yes newman run postman/Task-Management-API.postman_collection.json \
+      --env-var "baseUrl=http://localhost:8080" \
+      --delay-request 100
+    ```
 
-*(Enum values are case-sensitive in API JSON/query parameters.)*
+### Standard Error Response Format
 
-### Filtering & Sorting Tasks
-
-| Query | Example | Result |
-|---|---|---|
-| All tasks | `GET /api/tasks` | All stored tasks (ordered by `id` ascending) |
-| Status | `GET /api/tasks?status=DONE` | Tasks with `DONE` status |
-| User | `GET /api/tasks?userId=1` | Tasks belonging to user `1` |
-| Priority | `GET /api/tasks?priority=HIGH` | Tasks with `HIGH` priority |
-| Overdue | `GET /api/tasks?overdue=true` | Only overdue tasks (`false` for non-overdue) |
-| Sort by priority | `GET /api/tasks?sort=priority` | Sorted `HIGH` → `MEDIUM` → `LOW` via SQL `CASE` |
-| Sort by due date | `GET /api/tasks?sort=dueDate` | Soonest `dueDate` first; tasks without `dueDate` last |
-| Combined | `GET /api/tasks?status=TODO&userId=1&priority=HIGH&sort=dueDate` | Filters and sort combined in one SQL query |
-
-- Empty query params (`?status=&userId=&priority=&sort=`) are treated as omitted.
-- Unknown `userId` values or valid combinations with no matches return `200 OK` with `[]`.
-- Invalid `status`, `priority`, `overdue`, or non-numeric `userId` values return `400 Bad Request` (listing valid enum values where applicable).
-- Invalid `sort` values return `400 Bad Request` with `"sort must be priority or dueDate"`.
-
-## Request Validation
-
-### User (`CreateUserRequest` / `UpdateUserRequest` / `PatchUserRequest`)
-
-| Field | Required (`POST`/`PUT`) | Required (`PATCH`) | Rules |
-|---|---|---|---|
-| `name` | Yes (`@NotBlank`) | Optional | Max `100` characters (checked before trimming), must contain at least one Unicode letter (`\p{L}`); leading/trailing spaces are trimmed when stored |
-| `email` | Yes (`@NotBlank`) | Optional | Valid email format (`@Email`, non-blank, no surrounding spaces), max `254` characters, unique case-insensitively |
-
-### Task (`CreateTaskRequest` / `UpdateTaskRequest` / `PatchTaskRequest`)
-
-| Field | Required (`POST`) | Required (`PUT`) | Required (`PATCH`) | Rules |
-|---|---|---|---|---|
-| `title` | Yes (`@NotBlank`) | Yes (`@NotBlank`) | Optional | Non-blank when provided (`PATCH` uses `@Pattern`), max `100` characters |
-| `description` | No | No | Optional | Optional (`null` or empty allowed); max `500` characters when provided |
-| `status` | Optional (defaults to `TODO`) | Yes (`@NotNull`) | Optional | Must be `TODO`, `IN_PROGRESS`, or `DONE` |
-| `userId` | Yes (`@NotNull`) | Yes (`@NotNull`) | Optional | Must reference an existing user |
-| `dueDate` | No | No | Optional | ISO format `yyyy-MM-dd`; must not be in the past on `POST`, or on `PUT`/`PATCH` when changed from the stored `dueDate` (today is allowed) |
-| `priority` | No (defaults to `MEDIUM`) | No (defaults to `MEDIUM`) | Optional | Must be `LOW`, `MEDIUM`, or `HIGH` |
-
-On `PATCH /api/users/{id}` and `PATCH /api/tasks/{id}`, sending an all-null or `{}` body returns `400 Bad Request` with `"At least one field must be provided"`.
-
-## Business Rules
-
-- A task cannot be created, replaced, or reassigned unless its `userId` identifies an existing user (`404 Not Found`)
-- Updating or patching a user checks `404` for the user ID first, and allows keeping the user's own email (case-insensitively) without triggering a `409` conflict
-- Creating, updating, or patching a user with an email already used by another user (case-insensitive) returns `409 Conflict`
-- Concurrent duplicate-email race conditions caught by the database `UNIQUE` constraint return `409 Conflict` without leaking SQL details
-- A user cannot be deleted while any task references that user's ID (`409 Conflict`)
-- On `PUT` and `PATCH`, editing other fields of an already-overdue task is allowed as long as `dueDate` is omitted (`PATCH`) or kept equal to the stored `dueDate`
-- A task with status `DONE` never reports `overdue: true`
-- Bean validation (`400`) runs before service lookups (`404` / `409`)
-
-## Error Responses
-
-Validation errors (`@Valid`):
-
+**Bean Validation Errors (`400 Bad Request`):**
 ```json
 {
   "status": 400,
   "message": "Validation failed",
   "errors": {
-    "title": "title is required"
+    "title": "title is required",
+    "userId": "userId is required"
   }
 }
 ```
 
-Other API errors (`404`, `409`, `400`, `405`, `415`):
-
+**Domain, Format, Constraint, Method, Route, and Outage Errors (`400` / `404` / `405` / `409` / `415` / `503` / `500`):**
 ```json
 {
-  "status": 404,
-  "message": "Task 99 not found"
+  "status": 409,
+  "message": "User 1 still has tasks; delete them first"
 }
 ```
 
-- Malformed JSON, missing request bodies, invalid `dueDate` formats (expected `yyyy-MM-dd`), and invalid `status` / `priority` enum values in JSON bodies return `400 Bad Request` with descriptive messages.
-- Invalid path/query parameter types (e.g. `/api/users/abc`, `?status=FINISHED`, `?priority=URGENT`) or invalid `sort` values return `400 Bad Request`.
-- Unsupported HTTP methods (e.g. `PATCH /api/users` on the collection path) return `405 Method Not Allowed`, and unsupported `Content-Type` headers return `415 Unsupported Media Type`.
-- Database constraint violations (`DataIntegrityViolationException`) return `409 Conflict` with `"Request conflicts with existing data"`.
-- Runtime database outages (`DataAccessResourceFailureException`, `CannotCreateTransactionException`) return `503 Service Unavailable` with `"Database is temporarily unavailable"`.
-- Unexpected server failures return `500 Internal Server Error`.
+---
 
-## Example Requests
+## Database
 
-Create a user:
+### Why MySQL and Schema Design
 
-```bash
-curl -X POST http://localhost:8080/api/users \
-  -H 'Content-Type: application/json' \
-  -d '{"name":"Mayur","email":"mayur@example.com"}'
-```
+MySQL 8.x/8.4 provides ACID transactions, strict `FOREIGN KEY` constraints (`tasks.user_id -> users.id`), `UNIQUE` email constraints, and standard case-insensitive collations (`utf8mb4_unicode_ci` by default on MySQL) that match the project's domain requirements (`User` owns zero or many `Task` rows).
 
-Create a task:
+- **`users` table:** `id` (`BIGINT AUTO_INCREMENT PK`), `name` (`VARCHAR(100) NOT NULL`), `email` (`VARCHAR(254) NOT NULL UNIQUE`).
+- **`tasks` table:** `id` (`BIGINT AUTO_INCREMENT PK`), `title` (`VARCHAR(100) NOT NULL`), `description` (`VARCHAR(500) NULL`), `status` (`ENUM('DONE','IN_PROGRESS','TODO') NOT NULL`), `user_id` (`BIGINT NOT NULL FK -> users.id`), `due_date` (`DATE NULL`), `priority` (`ENUM('HIGH','LOW','MEDIUM') NOT NULL`).
+- `Task.user` uses `@ManyToOne(fetch = FetchType.LAZY, optional = false)` (`Task.java:35-37`).
+- `overdue` is computed dynamically (`dueDate != null && dueDate.isBefore(today) && status != DONE`) and is **not** stored as a database column.
 
-```bash
-curl -X POST http://localhost:8080/api/tasks \
-  -H 'Content-Type: application/json' \
-  -d '{"title":"Write README","description":"Document the API","status":"TODO","userId":1,"dueDate":"2026-12-20","priority":"HIGH"}'
-```
+### Local vs. Cloud vs. Test Connection Configuration
 
-List / filter / sort tasks:
+- **Local Maven ([application.properties](src/main/resources/application.properties#L11-L19)):**
+  - `spring.datasource.url=${DB_URL:jdbc:mysql://localhost:3306/${DB_NAME:taskdb}}`
+  - `spring.datasource.username=${DB_USERNAME:taskuser}`
+  - `spring.datasource.password=${DB_PASSWORD}` *(required; no default)*
+  - HikariCP `maximum-pool-size=${DB_POOL_SIZE:10}`, `open-in-view=false`, `ddl-auto=${JPA_DDL_AUTO:update}`, `show-sql=true`.
+- **Cloud / Production ([application-prod.properties](src/main/resources/application-prod.properties#L15-L26)):**
+  - Set `DB_URL` explicitly with TLS: e.g. `jdbc:mysql://<host>:18820/defaultdb?sslMode=REQUIRED&serverTimezone=UTC`.
+  - Tunes HikariCP for smaller free-tier DBs (`maximum-pool-size=5`, `minimum-idle=1`, `keepalive-time=60000`, `connection-timeout=20000`, `initialization-fail-timeout=15000`), sets `show-sql=false`, and logs to stdout.
+- **Docker Compose (`docker-compose.yml`):**
+  - Uses `jdbc:mysql://db:3306/taskdb?allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=UTC` over Compose's private bridge network, mapped to host port `3307` (`DB_HOST_PORT:-3307`).
+- **Tests ([application-test.properties](src/test/resources/application-test.properties)):**
+  - Runs in-memory H2 in MySQL compatibility mode (`jdbc:h2:mem:taskdb;MODE=MySQL;DB_CLOSE_DELAY=-1`, `ddl-auto=create-drop`).
 
-```bash
-curl 'http://localhost:8080/api/tasks'
-curl 'http://localhost:8080/api/tasks?status=TODO&userId=1&priority=HIGH&sort=dueDate'
-```
+### Database Viewer (Prisma Studio + MySQL Client Options)
 
-Partially update a task (`PATCH`) or replace (`PUT`):
+Although this backend is Spring Boot/Hibernate (not Node.js), the repository explicitly includes **Prisma Studio** purely as a visual read/browse UI:
 
-```bash
-curl -X PATCH http://localhost:8080/api/tasks/1 \
-  -H 'Content-Type: application/json' \
-  -d '{"status":"IN_PROGRESS"}'
+- [prisma/schema.prisma](prisma/schema.prisma) mirrors the Hibernate-managed `users` and `tasks` tables and reads `PRISMA_DATABASE_URL` *(Hibernate still owns table creation/updates)*.
+- **Via Docker Compose (automatic):** Starts `prisma-studio` ([Dockerfile.studio](Dockerfile.studio)) at `http://localhost:5555` once `api` is healthy.
+- **Via CLI against local or Aiven MySQL:** Set `PRISMA_DATABASE_URL` in `.env` (`sslaccept=accept_invalid_certs` for Aiven TLS) and run:
+  ```bash
+  npx --yes prisma@6 studio
+  ```
+- **Alternative SQL Clients:** You can also inspect the MySQL database via **MySQL Workbench** (host `127.0.0.1`, port `3306` local or `3307` Docker Compose, schema `taskdb`) or Docker CLI:
+  ```bash
+  docker compose exec db mysql --default-character-set=utf8mb4 -utaskuser -ptaskpass taskdb -e "SHOW TABLES; SELECT * FROM users; SELECT * FROM tasks;"
+  ```
 
-curl -X PUT http://localhost:8080/api/tasks/1 \
-  -H 'Content-Type: application/json' \
-  -d '{"title":"Write README","description":"Completed","status":"DONE","userId":1,"dueDate":"2026-12-20","priority":"HIGH"}'
-```
+---
 
-Delete a task, then its user:
+## Design Principles and Patterns
 
-```bash
-curl -X DELETE http://localhost:8080/api/tasks/1
-curl -X DELETE http://localhost:8080/api/users/1
-```
+### SOLID Compliance Analysis
 
-## Postman
-
-### Option 1: Postman Desktop Runner
-1. Import [postman/Task-Management-API.postman_collection.json](postman/Task-Management-API.postman_collection.json) into Postman.
-2. Set the `baseUrl` collection variable to `http://localhost:8080` (for local `./mvnw spring-boot:run`) or `https://task-management-api-bza7.onrender.com` (for Render).
-3. Run the **entire collection** in order using the Collection Runner.
-
-### Option 2: Newman CLI
-```bash
-npx --yes newman run postman/Task-Management-API.postman_collection.json \
-  --env-var "baseUrl=https://task-management-api-bza7.onrender.com" \
-  --delay-request 100
-```
-
-The collection contains **140 requests** across 4 folders:
-- **1. Users - Main & Edge Cases** (16 requests): create, whitespace trimming & Unicode letters, 100/254 boundary lengths, list, get, `PUT`/`PATCH` (including email case changes), delete without tasks, verify `404`.
-- **2. Tasks - Main & Edge Cases** (40 requests): omitted/null status & priority defaults, explicit statuses & boundaries, filter by status/user/priority/overdue/empty/unknown user, `dueDate` rules, `priority` & `dueDate` sorting, combined filters, `PUT`/`PATCH` updates.
-- **3. Error & Validation Cases** (65 requests): `400` validation, boundary overflows, malformed/empty JSON, invalid dates/enums/`sort`, `{}` `PATCH` bodies, `405` unsupported methods, `415` `text/plain`, `404` missing resources/routes, `409` duplicate email & delete-user-with-tasks conflict.
-- **4. Cleanup & Verification** (19 requests): deletes all test tasks before their owners and verifies `404` afterward.
-
-## Testing
-
-The project has **148 automated JUnit test executions** across **121 test methods** in **19 test classes** (plus [TestFixtures.java](src/test/java/com/taskmanager/testsupport/TestFixtures.java) shared helpers) organized by the testing pyramid using JUnit `@Tag`:
-
-- **Unit tests (`@Tag("unit")`):** **98** executions across **74** test methods (13 files)
-- **Slice tests (`@Tag("slice")`):** **40** executions across **39** test methods (5 files: `31` WebMvc executions across `30` methods + `9` DataJpa executions/methods)
-- **Integration tests (`@Tag("integration")`):** **10** executions across **8** test methods (1 file)
-- **Total automated tests:** **148** executions across **121** test methods (`100.0%` line, `100.0%` branch, and `100.0%` method coverage across `35` classes; `393/393` lines, `82/82` branches, `149/149` methods)
-
-### Test Count Breakdown by File
-
-| Test File | Type / Tag | Methods (Executions) | What It Covers |
-|---|---|---:|---|
-| `src/test/java/com/taskmanager/service/UserServiceTest.java` | Unit (`@Tag("unit")`, Mockito) | 17 (17) | User CRUD, partial `PATCH`, case-insensitive email conflicts, delete-with-tasks conflict, `never().save` checks |
-| `src/test/java/com/taskmanager/service/TaskServiceTest.java` | Unit (`@Tag("unit")`, Mockito) | 20 (24) | Task CRUD, parameterized search/sort validation, fixed-`Clock` due-date checks, preserving past dates on `PUT`/`PATCH`, `PATCH` fields |
-| `src/test/java/com/taskmanager/service/UserLookupTest.java` | Unit (`@Tag("unit")`, Mockito) | 2 (2) | Shared user lookup and `404` missing-user exception (`UserLookup`) |
-| `src/test/java/com/taskmanager/service/TaskDueDateValidatorTest.java` | Unit (`@Tag("unit")`, plain JUnit) | 2 (5) | Parameterized fixed-`Clock` due-date validation (`validateNotPast`) |
-| `src/test/java/com/taskmanager/service/DatabaseHealthServiceTest.java` | Unit (`@Tag("unit")`, Mockito) | 3 (3) | JDBC `Connection.isValid` health check (`true`, `false`, `SQLException` -> `false`) |
-| `src/test/java/com/taskmanager/config/WebCorsConfigTest.java` | Unit (`@Tag("unit")`, Mockito) | 2 (2) | Externalized CORS origin normalization and blank-list skipping |
-| `src/test/java/com/taskmanager/dto/request/PatchRequestTest.java` | Unit (`@Tag("unit")`, JUnit + Mockito) | 3 (3) | Reflection `changedFields()`, `requireChangedFields()` empty-body `400` guard, accessor failure handling |
-| `src/test/java/com/taskmanager/model/TaskTest.java` | Unit (`@Tag("unit")`, plain JUnit) | 2 (5) | Parameterized `isOverdue(today)` boundaries and `effectivePriority()` fallback |
-| `src/test/java/com/taskmanager/model/TaskSortTest.java` | Unit (`@Tag("unit")`, plain JUnit) | 3 (5) | Parameterized query param parsing (`TaskSort.fromQueryParam`), null/empty handling, invalid sort error |
-| `src/test/java/com/taskmanager/mapper/TaskMapperTest.java` | Unit (`@Tag("unit")`, plain JUnit) | 7 (7) | `TODO`/`MEDIUM` defaults, `PUT`/`PATCH` mapping, legacy null-priority fallback, response list conversion |
-| `src/test/java/com/taskmanager/mapper/UserMapperTest.java` | Unit (`@Tag("unit")`, plain JUnit) | 4 (5) | Whitespace trimming on create/update/parameterized `PATCH`, DTO conversions |
-| `src/test/java/com/taskmanager/repository/TaskRepositoryImplTest.java` | Unit (`@Tag("unit")`, Mockito) | 1 (1) | Startup guard failing when a `TaskSortStrategy` is missing for a `TaskSort` value |
-| `src/test/java/com/taskmanager/exception/GlobalExceptionHandlerTest.java` | Unit (`@Tag("unit")`, plain JUnit) | 8 (19) | Direct checks of every `@ExceptionHandler`, validation error merging, date/enum/`EnumLabel` unreadable messages, type mismatch, `409` DB conflict, `503` DB failure, `500` catch-all |
-| `src/test/java/com/taskmanager/controller/HealthControllerWebMvcTest.java` | Slice (`@Tag("slice")`, `@WebMvcTest`) | 2 (2) | `/health` endpoint (`200 UP` vs `503 DOWN`) |
-| `src/test/java/com/taskmanager/controller/UserControllerWebMvcTest.java` | Slice (`@Tag("slice")`, `@WebMvcTest`) | 14 (14) | All `/api/users` endpoints (`200`/`201`/`204`), `@Valid` errors, bad ID (`400`/`404`), malformed JSON (`400`), `405`, `409`, `415` |
-| `src/test/java/com/taskmanager/controller/TaskControllerWebMvcTest.java` | Slice (`@Tag("slice")`, `@WebMvcTest`) | 14 (15) | All `/api/tasks` endpoints (`200`/`201`/`204`), `@Valid` errors, invalid query/date/enum (`400`), bad ID (`400`/`404`), query forwarding, CORS preflight |
-| `src/test/java/com/taskmanager/repository/UserRepositoryDataJpaTest.java` | Slice (`@Tag("slice")`, `@DataJpaTest`) | 2 (2) | Generated IDs, `findByEmailIgnoreCase`, unique email constraint enforcement |
-| `src/test/java/com/taskmanager/repository/TaskRepositoryDataJpaTest.java` | Slice (`@Tag("slice")`, `@DataJpaTest`) | 7 (7) | `existsByUserId`, owner FK enforcement, filter combinations, `priority`/`dueDate` DB sorting, single-query `JOIN FETCH` owner fetch, full `isOverdue` matrix parity |
-| `src/test/java/com/taskmanager/integration/TaskManagementIntegrationTest.java` | Integration (`@Tag("integration")`, `@SpringBootTest`) | 8 (10) | Full HTTP CRUD + search/sort + delete conflict lifecycle, fixed-`Clock` due-date & `overdue` lifecycle, delete twice `404`, update after delete `404`, `POST`/`PUT`/`PATCH` case email `409`, re-create after delete `201`, `/health` `UP`, frontend `/` (`index.html`) |
-| **Total** | **3 layers (`19` test classes)** | **121 (148)** | **98 unit + 40 slice + 10 integration executions** |
-
-### Layer Overview
-
-| Layer / Tag | Package(s) | What It Covers |
+| Principle | Status | Real Evidence in This Codebase |
 |---|---|---|
-| `@Tag("unit")` | `config/`, `service/`, `mapper/`, `dto/`, `model/`, `repository/`, `exception/` | Fast isolated JUnit 5 + Mockito tests (`UserServiceTest`, `TaskServiceTest`, `UserLookupTest`, `DatabaseHealthServiceTest`, `WebCorsConfigTest`, `TaskRepositoryImplTest`, `PatchRequestTest`) and plain JUnit tests (`TaskDueDateValidatorTest`, `UserMapperTest`, `TaskMapperTest`, `TaskTest`, `TaskSortTest`, `GlobalExceptionHandlerTest`) using a fixed `Clock`. |
-| `@Tag("slice")` | `controller/`, `repository/` | `@WebMvcTest` HTTP/validation/CORS/error slices (`HealthControllerWebMvcTest`, `UserControllerWebMvcTest`, `TaskControllerWebMvcTest`) with `@MockitoBean`, and `@DataJpaTest` repository slices (`UserRepositoryDataJpaTest`, `TaskRepositoryDataJpaTest`) against H2 in MySQL mode. |
-| `@Tag("integration")` | `integration/` (`*IntegrationTest`) | `@SpringBootTest` + `@AutoConfigureMockMvc` end-to-end HTTP flows against H2 (`TaskManagementIntegrationTest`) with a fixed `Clock` test configuration and no MySQL or `.env` required. |
+| **S — Single Responsibility** | Strong | Controllers ([UserController.java](src/main/java/com/taskmanager/controller/UserController.java), [TaskController.java](src/main/java/com/taskmanager/controller/TaskController.java), [HealthController.java](src/main/java/com/taskmanager/controller/HealthController.java)) only handle HTTP routing; domain checks live in [Task.java](src/main/java/com/taskmanager/model/Task.java), [TaskDueDateValidator.java](src/main/java/com/taskmanager/service/TaskDueDateValidator.java), and [UserLookup.java](src/main/java/com/taskmanager/service/UserLookup.java); entity-DTO conversion lives in [UserMapper.java](src/main/java/com/taskmanager/mapper/UserMapper.java) and [TaskMapper.java](src/main/java/com/taskmanager/mapper/TaskMapper.java). |
+| **O — Open/Closed** | Strong | New sort modes only need a `TaskSort` value + a `TaskSortStrategy` `@Component` bean ([PriorityTaskSortStrategy.java](src/main/java/com/taskmanager/repository/PriorityTaskSortStrategy.java), [DueDateTaskSortStrategy.java](src/main/java/com/taskmanager/repository/DueDateTaskSortStrategy.java)); [GlobalExceptionHandler.java](src/main/java/com/taskmanager/exception/GlobalExceptionHandler.java) handles any `ApiException` subclass, `@EnumLabel` enum, and `SCALAR_FORMAT_HINTS` entry without modifying core handlers. |
+| **L — Liskov Substitution** | Strong | [PatchRequest.java](src/main/java/com/taskmanager/dto/request/PatchRequest.java) is a `sealed interface permits PatchTaskRequest, PatchUserRequest`, guaranteeing only Java records use reflective `getRecordComponents()` safely; all `ApiException` subclasses honor `getStatus()` and `getMessage()`. |
+| **I — Interface Segregation** | Strong | Request DTOs are split by HTTP verb (`Create*`, `Update*`, `Patch*`); [UserService.java](src/main/java/com/taskmanager/service/UserService.java) depends only on narrow [TaskOwnershipQuery.java](src/main/java/com/taskmanager/repository/TaskOwnershipQuery.java) (`existsByUserId`) rather than all of `TaskRepository`; `TaskRepository` omits unused `JpaSpecificationExecutor`. |
+| **D — Dependency Inversion** | Strong | Every bean uses constructor injection (zero field/setter `@Autowired`), services depend on repository interfaces ([UserRepository.java](src/main/java/com/taskmanager/repository/UserRepository.java), [TaskRepository.java](src/main/java/com/taskmanager/repository/TaskRepository.java)), and time depends on an injectable `java.time.Clock` bean ([TaskManagerApplication.java](src/main/java/com/taskmanager/TaskManagerApplication.java#L14-L17)). |
 
-### Naming Convention & Rules
-- Test methods use `should<ExpectedBehavior>_when<Condition>` (for example `shouldThrowNotFound_whenGetByIdMissing`).
-- Every test follows **Arrange / Act / Assert**, focuses on a single behavior with meaningful assertions, and creates fresh objects in `@BeforeEach` (no shared mutable state and no `data/` or `logs/` output).
+### Implemented Design Patterns
 
-### Running Tests
+- **Layered Architecture:** `Controller -> Service -> Mapper -> Repository -> MySQL` ([TaskController.java](src/main/java/com/taskmanager/controller/TaskController.java), [TaskService.java](src/main/java/com/taskmanager/service/TaskService.java), [TaskMapper.java](src/main/java/com/taskmanager/mapper/TaskMapper.java), [TaskRepository.java](src/main/java/com/taskmanager/repository/TaskRepository.java)).
+- **Repository & Custom Fragment Pattern:** [TaskRepository.java](src/main/java/com/taskmanager/repository/TaskRepository.java) combines `JpaRepository`, [TaskRepositoryCustom.java](src/main/java/com/taskmanager/repository/TaskRepositoryCustom.java) ([TaskRepositoryImpl.java](src/main/java/com/taskmanager/repository/TaskRepositoryImpl.java)), and [TaskOwnershipQuery.java](src/main/java/com/taskmanager/repository/TaskOwnershipQuery.java).
+- **Specification Pattern:** [TaskSpecifications.java](src/main/java/com/taskmanager/repository/TaskSpecifications.java) composes dynamic non-null JPA Criteria `Predicate`s (`withFilters`).
+- **Strategy Pattern:** [TaskSortStrategy.java](src/main/java/com/taskmanager/repository/TaskSortStrategy.java) with [PriorityTaskSortStrategy.java](src/main/java/com/taskmanager/repository/PriorityTaskSortStrategy.java) and [DueDateTaskSortStrategy.java](src/main/java/com/taskmanager/repository/DueDateTaskSortStrategy.java), validated for completeness via `EnumSet.allOf(TaskSort.class)` at startup in [TaskRepositoryImpl.java](src/main/java/com/taskmanager/repository/TaskRepositoryImpl.java#L39-L41).
+- **DTO + Mapper Pattern:** Request/response Java records keep JPA `@Entity` classes out of API payloads ([UserResponse.java](src/main/java/com/taskmanager/dto/response/UserResponse.java), [TaskResponse.java](src/main/java/com/taskmanager/dto/response/TaskResponse.java)).
+- **Dependency Injection & Spring Singleton Beans:** Constructor-injected Spring `@Service`, `@Repository`, `@Component`, `@Configuration`, and `@Bean` singletons across the application.
+- **Centralized Global Exception Handling:** [GlobalExceptionHandler.java](src/main/java/com/taskmanager/exception/GlobalExceptionHandler.java) (`@RestControllerAdvice`) + [ApiException.java](src/main/java/com/taskmanager/exception/unchecked/ApiException.java) hierarchy.
+- **Builder / Factory / State / Observer Patterns:** *Not implemented* (documented in [design-patterns.md](docs/design-patterns.md#L88-L93) as unnecessary for DTO records and free status transitions).
+
+### Honest Weaknesses & Areas for Improvement
+
+1. **Duplicated `overdue` rule:** Both `Task.isOverdue(LocalDate)` ([Task.java](src/main/java/com/taskmanager/model/Task.java#L122-L124)) and `TaskSpecifications.overduePredicate(...)` ([TaskSpecifications.java](src/main/java/com/taskmanager/repository/TaskSpecifications.java#L61-L73)) express the overdue condition so SQL filtering and Java response mapping stay decoupled; parity is verified across all 12 `(dueDate, status)` combinations in [TaskRepositoryDataJpaTest.java](src/test/java/com/taskmanager/repository/TaskRepositoryDataJpaTest.java).
+2. **H2 test parity vs. MySQL:** H2's `MODE=MySQL` schema defaults to case-sensitive `UNIQUE` string comparison unless explicitly configured, whereas MySQL defaults to case-insensitive collation.
+3. **Production DDL management:** `ddl-auto=update` is convenient now, but real schema changes (column renames/drops) require Flyway/Liquibase migrations + `ddl-auto=validate`.
+4. **Jackson exception coupling:** [GlobalExceptionHandler.java](src/main/java/com/taskmanager/exception/GlobalExceptionHandler.java#L24) inspects `tools.jackson.databind.exc.InvalidFormatException` directly to produce helpful enum/date error messages.
+
+---
+
+## Testing and Code Coverage
+
+### Test Layers
+
+| Layer / Tag | Scope | Count (Methods / Executions) | Classes |
+|---|---|---:|---|
+| `@Tag("unit")` | Services, Mappers, Models, PatchRequest, CORS config, Exception Handler, Repo startup guard | `74` methods (`98` executions) | 13 classes (Mockito 5 / plain JUnit 6, fixed `Clock`) |
+| `@Tag("slice")` | HTTP validation/routing (`@WebMvcTest`) and JPA Criteria/SQL (`@DataJpaTest` on H2) | `39` methods (`40` executions) | 5 classes (3 WebMvc + 2 DataJpa) |
+| `@Tag("integration")` | Full-stack Spring context + MockMvc + Hibernate + H2 (`@SpringBootTest`) | `8` methods (`10` executions) | 1 class ([TaskManagementIntegrationTest.java](src/test/java/com/taskmanager/integration/TaskManagementIntegrationTest.java)) |
+| **Total** | **Full Test Pyramid** | **`121` methods (`148` executions)** | **19 test classes** |
+
+#### Test Breakdown by File
+
+| Test Class | Tag | Methods (Executions) | Coverage Focus |
+|---|---|---:|---|
+| `UserServiceTest` | `unit` | 17 (17) | User CRUD, `PATCH`, case-insensitive email conflict, delete conflict |
+| `TaskServiceTest` | `unit` | 20 (24) | Task search/sort validation, CRUD, `Clock`-based due dates |
+| `UserLookupTest` | `unit` | 2 (2) | Shared user lookup and `404` error |
+| `TaskDueDateValidatorTest` | `unit` | 2 (5) | Parameterized due-date rules (null, today, future, kept past vs new past) |
+| `DatabaseHealthServiceTest` | `unit` | 3 (3) | JDBC `Connection.isValid(2)` (`true`, `false`, `SQLException`) |
+| `WebCorsConfigTest` | `unit` | 2 (2) | Origin trimming and empty-list CORS skip |
+| `PatchRequestTest` | `unit` | 3 (3) | Reflection field detection, empty-body `400`, accessor failure handling |
+| `TaskTest` | `unit` | 2 (5) | Parameterized `isOverdue(today)` boundaries & `effectivePriority()` |
+| `TaskSortTest` | `unit` | 3 (5) | Parameterized `fromQueryParam` parsing and invalid sort rejection |
+| `TaskMapperTest` | `unit` | 7 (7) | Entity/DTO mapping, `TODO`/`MEDIUM` defaults, `PUT`/`PATCH` |
+| `UserMapperTest` | `unit` | 4 (5) | Whitespace trimming on create/update/parameterized `PATCH`, DTO mapping |
+| `TaskRepositoryImplTest` | `unit` | 1 (1) | Startup guard failing if a `TaskSortStrategy` is missing |
+| `GlobalExceptionHandlerTest` | `unit` | 8 (19) | All `@ExceptionHandler` methods (`400`/`404`/`405`/`409`/`500`/`503`) |
+| `HealthControllerWebMvcTest` | `slice` | 2 (2) | `/health` HTTP `200 UP` vs `503 DOWN` |
+| `UserControllerWebMvcTest` | `slice` | 14 (14) | `/api/users` endpoints, `@Valid`, malformed JSON, `405`, `409`, `415` |
+| `TaskControllerWebMvcTest` | `slice` | 14 (15) | `/api/tasks` endpoints, query binding, `InvalidFormatException`, CORS |
+| `UserRepositoryDataJpaTest` | `slice` | 2 (2) | Generated IDs, `findByEmailIgnoreCase`, `UNIQUE` email constraint |
+| `TaskRepositoryDataJpaTest` | `slice` | 7 (7) | `existsByUserId`, FK integrity, filters, DB sorting, 1-query `JOIN FETCH`, overdue matrix |
+| `TaskManagementIntegrationTest` | `integration` | 8 (10) | Full HTTP+H2 flows, double delete `404`, `POST`/`PUT`/`PATCH` duplicate email `409`, `/` UI |
+
+### How to Run Tests
 
 ```bash
-mvn test
-mvn verify
-mvn clean verify
-mvn test -Dtest=TaskServiceTest
-mvn test -Dgroups=unit
+# Run full clean build, all 148 test executions, JAR packaging, and 100% JaCoCo check
+./mvnw clean verify
+
+# Run only tests (without package/verify check)
+./mvnw test
+
+# Filter by JUnit @Tag
+./mvnw test -Dgroups=unit
+./mvnw test -Dgroups=slice
+./mvnw test -Dgroups=integration
+
+# Run one test class
+./mvnw test -Dtest=TaskServiceTest
 ```
 
-*(Java 21 / Surefire note: `pom.xml` sets `<java.version>21</java.version>` and configures `maven-surefire-plugin` with `@{argLine} -javaagent:...mockito-core-...jar` so Mockito works cleanly alongside the JaCoCo agent even on newer local JDKs such as JDK 27.)*
+### JaCoCo Coverage Configuration & Real Results
 
-### Reading the JaCoCo Coverage Report
-1. Run `mvn test` or `mvn clean verify`.
-2. Open `target/site/jacoco/index.html` in a browser.
-3. Metric meanings:
-   - **Line coverage:** percentage of executable source lines executed.
-   - **Branch coverage:** percentage of decision outcomes (`if`/`else`, ternaries, `&&`/`||`, `switch`) taken in both directions.
-   - **Method coverage:** percentage of methods entered.
-   - **Colors:** **Green** = fully covered, **Yellow** = partially covered (some branches missed), **Red** = missed/uncovered.
+- **Configuration ([pom.xml](pom.xml#L84-L137)):** `jacoco-maven-plugin` `0.8.16` prepares the agent before tests, writes the HTML report to `target/site/jacoco/index.html` (and XML to `target/site/jacoco/jacoco.xml`), and fails `mvn verify` if `BUNDLE` `LINE` or `BRANCH` coverage is below **`1.00` (`100%`)**.
+- **Exclusion:** `com/taskmanager/TaskManagerApplication.class` (Spring Boot `main()` entry point and pure `@Bean Clock` wiring).
 
-### Coverage Gate, Exclusions & Quality Note
-- **Minimum requirement:** `mvn verify` enforces **100% LINE coverage and 100% BRANCH coverage** (`COVEREDRATIO >= 1.00` at `BUNDLE` level) and fails the build if either drops below 100%.
-- **Exclusions:**
-  - `com/taskmanager/TaskManagerApplication.class`: application `main()` entry-point and pure `@Bean Clock` wiring with no business logic.
-- **Coverage is not quality:** 100% coverage proves lines and branches ran, not that assertions verify behavior. Always write explicit assertions for status codes, JSON fields, exception types/messages, and repository interactions.
+Measured from `./mvnw clean verify` (`35` analyzed classes, `0` missed items anywhere):
 
-### Adding a New Test & Database Note
-- Pick the matching layer (`unit`, `slice`, or `integration`), tag the class with `@Tag(...)`, use helpers from `src/test/java/com/taskmanager/testsupport/TestFixtures.java`, activate `@ActiveProfiles("test")` for any Spring test, and verify with `mvn clean verify`.
-- Tests run against **H2 in MySQL mode** (`src/test/resources/application-test.properties`) for speed and zero external setup. H2 can behave slightly differently from real MySQL 8/9 (for example DDL/collation/function quirks); using **Testcontainers** with a real MySQL container is a natural future improvement.
+| Package | Line Coverage | Branch Coverage | Method Coverage | Instruction Coverage |
+|---|---:|---:|---:|---:|
+| `com.taskmanager.config` | `14/14` (`100.0%`) | `4/4` (`100.0%`) | `4/4` (`100.0%`) | `81/81` (`100.0%`) |
+| `com.taskmanager.controller` | `27/27` (`100.0%`) | `2/2` (`100.0%`) | `16/16` (`100.0%`) | `105/105` (`100.0%`) |
+| `com.taskmanager.dto.request` | `18/18` (`100.0%`) | `6/6` (`100.0%`) | `8/8` (`100.0%`) | `149/149` (`100.0%`) |
+| `com.taskmanager.dto.response` | `2/2` (`100.0%`) | `0/0` (`100.0%`) | `2/2` (`100.0%`) | `39/39` (`100.0%`) |
+| `com.taskmanager.exception` | `47/47` (`100.0%`) | `18/18` (`100.0%`) | `15/15` (`100.0%`) | `218/218` (`100.0%`) |
+| `com.taskmanager.exception.unchecked` | `12/12` (`100.0%`) | `0/0` (`100.0%`) | `6/6` (`100.0%`) | `34/34` (`100.0%`) |
+| `com.taskmanager.mapper` | `49/49` (`100.0%`) | `8/8` (`100.0%`) | `15/15` (`100.0%`) | `198/198` (`100.0%`) |
+| `com.taskmanager.model` | `72/72` (`100.0%`) | `18/18` (`100.0%`) | `34/34` (`100.0%`) | `259/259` (`100.0%`) |
+| `com.taskmanager.repository` | `60/60` (`100.0%`) | `12/12` (`100.0%`) | `20/20` (`100.0%`) | `366/366` (`100.0%`) |
+| `com.taskmanager.service` | `92/92` (`100.0%`) | `14/14` (`100.0%`) | `29/29` (`100.0%`) | `443/443` (`100.0%`) |
+| **Total (`35` classes)** | **`393/393` (`100.0%`)** | **`82/82` (`100.0%`)** | **`149/149` (`100.0%`)** | **`1892/1892` (`100.0%`)** |
 
-## Limitations
+*(Open the visual report locally on macOS via `open target/site/jacoco/index.html`.)*
 
-- There is no authentication or authorization
-- List endpoints do not support pagination
-- A field cannot be cleared (set back to `null`) through `PATCH`; `null` means "leave unchanged" (use `PUT` to clear optional fields such as `description` or `dueDate`)
+---
+
+## Docker
+
+### Line-by-Line Walkthrough of `Dockerfile`
+
+| Line(s) | Instruction | Purpose |
+|---|---|---|
+| `1` | `# syntax=docker/dockerfile:1` | Enables BuildKit Dockerfile frontend features |
+| `4-6` | `FROM maven:3.9.9-eclipse-temurin-21 AS build` / `WORKDIR /app` | Starts Stage 1 builder with JDK 21 + Maven |
+| `8-10` | `COPY mvnw pom.xml ./` / `COPY .mvn .mvn` / `./mvnw -B dependency:go-offline` | Copies build descriptors first so Docker caches Maven dependencies across code-only edits |
+| `12-13` | `COPY src src` / `RUN ./mvnw -B clean verify && cp target/task-management-api-*.jar /app/app.jar` | Compiles, runs all tests + 100% JaCoCo gate, and produces executable fat JAR |
+| `16-18` | `FROM eclipse-temurin:21-jre-alpine AS runtime` / `WORKDIR /app` | Starts Stage 2 slim runtime without Maven, JDK compiler tools, or `target/` artifacts |
+| `20-25` | `addgroup -S app && adduser -S app -G app` / `COPY --from=build` / `chown` / `USER app` | Runs JVM as an unprivileged non-root Linux user for container security |
+| `27-28` | `ENV SPRING_PROFILES_ACTIVE=prod` / `JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75.0"` | Activates `prod` settings and limits JVM heap to 75% of container RAM |
+| `30-33` | `EXPOSE 8080` / `HEALTHCHECK ... wget ... http://127.0.0.1:${PORT:-8080}/health` | Documents container port and probes `/health` every 30s (`40s` start grace) |
+| `35` | `ENTRYPOINT ["java", "-jar", "app.jar"]` | Starts the Spring Boot application |
+
+### Docker Images & Why Each Tag Was Chosen
+
+| Service / Stage | Exact Image Tag | Why Chosen |
+|---|---|---|
+| API Builder ([Dockerfile](Dockerfile#L4)) | `maven:3.9.9-eclipse-temurin-21` | Full JDK 21 + Maven toolchain (`linux/amd64` for Render and `linux/arm64` for Apple Silicon) to compile and test |
+| API Runtime ([Dockerfile](Dockerfile#L16)) | `eclipse-temurin:21-jre-alpine` | JRE-only (no `javac`/Maven) on Alpine Linux for a small attack surface and minimal image footprint |
+| Local MySQL ([docker-compose.yml](docker-compose.yml#L3)) | `mysql:8.4` | LTS MySQL 8.4 matching the Aiven Cloud MySQL 8.4 engine version |
+| Prisma Studio ([Dockerfile.studio](Dockerfile.studio#L1)) | `node:22-bookworm-slim` | Debian Bookworm (`glibc` + `openssl`) ensures Prisma Studio's query engine runs reliably without Alpine `musl` library issues, while [Dockerfile.studio.dockerignore](Dockerfile.studio.dockerignore) keeps build context to only [prisma/schema.prisma](prisma/schema.prisma) |
+
+### Docker Compose Architecture ([docker-compose.yml](docker-compose.yml))
+
+| Service | Container Role | Port Mapping | Volumes / Dependencies | Health Check |
+|---|---|---|---|---|
+| `db` | `mysql:8.4` (`taskdb`) | `${DB_HOST_PORT:-3307}:3306` | Persistent named volume `mysql_data` (`/var/lib/mysql`) | `mysqladmin ping -h 127.0.0.1 -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" --silent` (every 5s) |
+| `api` | Built from `Dockerfile` (`prod` + `SPRINGDOC_ENABLED=true`) | `${PORT:-8080}:${PORT:-8080}` | `depends_on: db (service_healthy)`, bridge network `default` | `wget -qO- http://127.0.0.1:${PORT:-8080}/health` (every 5s) |
+| `prisma-studio` | Built from `Dockerfile.studio` | `${PRISMA_STUDIO_PORT:-5555}:5555` | `depends_on: api (service_healthy)` so Hibernate tables exist before Studio starts | `wget -qO- http://127.0.0.1:5555/` (every 5s) |
+
+- [.dockerignore](.dockerignore) excludes `.git`, `.github`, `.idea`, `.vscode`, `.DS_Store`, `target`, `logs`, `.env`, `.env.example`, `docs`, `postman`, `prisma`, `node_modules`, `*.md`, `Dockerfile`, `render.yaml`, `docker-compose.yml`, and Studio Docker files from the API image build context.
+
+### Docker Commands
+
+```bash
+# Single-command full stack (MySQL + API + Web UI + Swagger + Prisma Studio)
+docker compose up --build
+
+# Stop containers (preserve MySQL data) or reset everything including volumes
+docker compose down
+docker compose down -v
+
+# Build and run only the API container
+docker build -t task-management-api:local .
+docker run --rm -p 8080:8080 \
+  -e DB_URL="jdbc:mysql://host.docker.internal:3306/taskdb?allowPublicKeyRetrieval=true&useSSL=false" \
+  -e DB_NAME=taskdb \
+  -e DB_USERNAME=taskuser \
+  -e DB_PASSWORD="your_password" \
+  task-management-api:local
+```
+
+---
+
+## How to Run the Project
+
+### Prerequisites
+
+- **JDK `21`** (or newer, compiled with `--release 21`)
+- **Maven** (`3.9+`, or use included `./mvnw`)
+- **MySQL `8.x` / `8.4`** (only needed when running locally without Docker Compose)
+- **Docker Desktop** (for container / Compose workflows)
+
+### Option 1: Run Locally with Maven and Local MySQL
+
+1. Start local MySQL (macOS Homebrew example):
+   ```bash
+   brew install mysql
+   brew services start mysql
+   ```
+2. Create the database and dedicated user:
+   ```sql
+   CREATE DATABASE IF NOT EXISTS taskdb
+     CHARACTER SET utf8mb4
+     COLLATE utf8mb4_unicode_ci;
+
+   CREATE USER IF NOT EXISTS 'taskuser'@'localhost' IDENTIFIED BY 'your_strong_password';
+   GRANT ALL PRIVILEGES ON taskdb.* TO 'taskuser'@'localhost';
+   FLUSH PRIVILEGES;
+   ```
+3. Configure `.env` (git-ignored) and export variables:
+   ```bash
+   cp .env.example .env
+   # Edit .env and set your real DB_PASSWORD
+   set -a
+   source .env
+   set +a
+   ```
+4. Start the API:
+   ```bash
+   ./mvnw spring-boot:run
+   ```
+
+### Option 2: Run with Docker Only (Against Existing Local/Cloud MySQL)
+
+```bash
+docker build -t task-management-api:local .
+docker run --rm -p 10000:10000 \
+  -e PORT=10000 \
+  -e DB_URL="jdbc:mysql://host.docker.internal:3306/taskdb?allowPublicKeyRetrieval=true&useSSL=false" \
+  -e DB_NAME=taskdb \
+  -e DB_USERNAME=taskuser \
+  -e DB_PASSWORD="your_strong_password" \
+  -e CORS_ALLOWED_ORIGINS="http://localhost:3000,http://localhost:8080" \
+  -e SPRINGDOC_ENABLED=true \
+  task-management-api:local
+```
+
+### Option 3: Run Everything with Docker Compose (Recommended)
+
+Starts `db` (MySQL 8.4), `api`, and `prisma-studio` with isolated defaults (`taskdb` / `taskuser` / `taskpass`) that do not collide with local port `3306` or `.env`:
+
+```bash
+docker compose up --build
+```
+
+If port `8080` or `5555` is already occupied on your machine, override ports inline:
+
+```bash
+PORT=18080 PRISMA_STUDIO_PORT=15555 DB_HOST_PORT=13307 docker compose up --build
+```
+
+### Environment Variables Reference
+
+| Variable | Purpose | Example | Required / Default |
+|---|---|---|---|
+| `DB_URL` | Full JDBC URL for production/cloud MySQL | `jdbc:mysql://host:18820/defaultdb?sslMode=REQUIRED&serverTimezone=UTC` | Optional (`jdbc:mysql://localhost:3306/${DB_NAME:taskdb}`) |
+| `DB_NAME` | Schema name when `DB_URL` is omitted | `taskdb` | Optional (default `taskdb`) |
+| `DB_USERNAME` | Database login username | `taskuser` / `avnadmin` | Optional locally (`taskuser`); required for Aiven (`sync: false`) |
+| `DB_PASSWORD` | Database login password | `secret_password` | **Required** in Spring app (`application.properties`, no default) |
+| `PORT` | HTTP port bound by Tomcat (`server.address=0.0.0.0`) | `10000` | Optional (default `8080`; injected by Render) |
+| `SERVER_PORT` | Fallback local port if `PORT` is unset (`default` profile) | `9090` | Optional (default `8080`) |
+| `SPRING_PROFILES_ACTIVE` | Selects `application-prod.properties` (`prod`) or `default` | `prod` | Optional (`default` locally; `prod` in Docker/Render) |
+| `SPRING_APPLICATION_NAME` | Application name in logs | `task-management-api` | Optional (default `task-management-api`) |
+| `DB_POOL_SIZE` | HikariCP `maximum-pool-size` | `5` | Optional (`10` default / `5` prod) |
+| `JPA_DDL_AUTO` | Hibernate schema management (`update`, `validate`, `none`) | `validate` | Optional (default `update`) |
+| `JPA_SHOW_SQL` | Prints SQL statements (`default` profile) | `false` | Optional (`true` local / `false` prod) |
+| `APP_LOG_LEVEL` | Log level for `com.taskmanager` | `INFO` | Optional (`DEBUG` local / `INFO` prod) |
+| `LOG_FILE` | Log file path (`default` profile; cleared in `prod`) | `logs/app.log` | Optional (`logs/app.log` local / stdout in `prod`) |
+| `CORS_ALLOWED_ORIGINS` | Comma-separated origins allowed for `/api/**` | `http://localhost:3000,http://localhost:8080` | Optional (default `http://localhost:3000,http://localhost:8080`) |
+| `SPRINGDOC_ENABLED` | Enables `/swagger-ui.html` and `/v3/api-docs` in `prod` | `true` | Optional (`true` local & Compose / `false` in `prod`) |
+| `PRISMA_DATABASE_URL` | MySQL URL used by Prisma Studio (`schema.prisma`) | `mysql://taskuser:taskpass@localhost:3306/taskdb` | Optional (only when running Prisma Studio; auto-set in Compose) |
+| `COMPOSE_DB_NAME`, `COMPOSE_DB_USERNAME`, `COMPOSE_DB_PASSWORD`, `COMPOSE_DB_ROOT_PASSWORD` | Override default Compose `db` schema, user, password, and MySQL root password | `taskdb` / `taskuser` / `taskpass` / `rootpass` | Optional (Compose defaults) |
+| `DB_HOST_PORT` / `PRISMA_STUDIO_PORT` | Host port mappings for Compose `db` and `prisma-studio` | `3307` / `5555` | Optional (`3307` / `5555`) |
+
+---
+
+## Ports and URLs Reference
+
+| Resource | Local Maven (`./mvnw spring-boot:run`) | Docker Compose (`docker compose up`) | Render Production (`render.yaml`) |
+|---|---|---|---|
+| **Built-in Web Frontend** | `http://localhost:8080/` | `http://localhost:8080/` | `https://task-management-api-bza7.onrender.com/` |
+| **Health Check** | `http://localhost:8080/health` | `http://localhost:8080/health` | `https://task-management-api-bza7.onrender.com/health` |
+| **Users Endpoint** | `http://localhost:8080/api/users` | `http://localhost:8080/api/users` | `https://task-management-api-bza7.onrender.com/api/users` |
+| **Tasks Endpoint** | `http://localhost:8080/api/tasks` | `http://localhost:8080/api/tasks` | `https://task-management-api-bza7.onrender.com/api/tasks` |
+| **Swagger UI** | `http://localhost:8080/swagger-ui.html` | `http://localhost:8080/swagger-ui.html` | Disabled by default (`SPRINGDOC_ENABLED=false`) |
+| **OpenAPI 3.1 Spec** | `http://localhost:8080/v3/api-docs` | `http://localhost:8080/v3/api-docs` | Disabled by default (`SPRINGDOC_ENABLED=false`) |
+| **Prisma Studio (DB UI)** | `http://localhost:5555` *(when started via CLI)* | `http://localhost:5555` *(auto-started)* | Not deployed publicly (use local CLI/Workbench against Aiven) |
+| **MySQL Server Port** | `3306` (`localhost`) | `3307` on host -> `3306` inside network (`db:3306`) | `18820` on Aiven Cloud (`sslMode=REQUIRED`) |
+| **JaCoCo HTML Report** | `target/site/jacoco/index.html` | Generated inside Docker `build` stage; local via `./mvnw clean verify` | Uploaded as `jacoco-report` GitHub Actions artifact |
+
+---
+
+## CI (Continuous Integration)
+
+All **5 GitHub Actions workflows** live in [.github/workflows/](.github/workflows) with `permissions: contents: read` and `concurrency` enabled to cancel outdated PR runs:
+
+| Workflow | Trigger | Job ID | Steps & Verification |
+|---|---|---|---|
+| [commit-check.yml](.github/workflows/commit-check.yml) | `pull_request` (`opened`, `synchronize`, `reopened`) | `commit-messages` | Full checkout (`fetch-depth: 0`) -> verifies every non-merge commit subject matches `type(scope): message` (`<= 72` chars) |
+| [pr-title-check.yml](.github/workflows/pr-title-check.yml) | `pull_request` (`opened`, `edited`, `synchronize`, `reopened`) | `pr-title` | Verifies PR title matches `type(scope): message` |
+| [version-check.yml](.github/workflows/version-check.yml) | `pull_request` targeting `main` (`opened`, `synchronize`, `reopened`) | `version` | Checkout `fetch-depth: 0` -> parses `<project>/<version>` with Python `ElementTree` -> requires valid `MAJOR.MINOR.PATCH(-SNAPSHOT)` strictly higher (`sort -V`) than `origin/main` |
+| [coverage.yml](.github/workflows/coverage.yml) | `pull_request` (`main`) & `push` (`main`) | `coverage` | Checkout -> Java 21 (`temurin`) + Maven cache -> `mvn -B verify` (enforces 100% LINE & BRANCH JaCoCo gate) -> uploads `target/site/jacoco/` as `jacoco-report` artifact |
+| [sonarqube.yml](.github/workflows/sonarqube.yml) | `pull_request` (`main`, non-fork) & `push` (`main`) | `sonar` | Checkout (`fetch-depth: 0`) -> Java 21 + Maven cache -> if `SONAR_TOKEN` & `SONAR_*` vars exist, runs `mvn -B verify org.sonarsource.scanner.maven:sonar-maven-plugin:5.1.0.4751:sonar -Dsonar.qualitygate.wait=true` |
+
+*(Note: No separate Checkstyle/SpotBugs/Docker build CI workflow currently exists; code quality is analyzed by SonarCloud and test/coverage gates run in `mvn -B verify`.)*
+
+- **Branch Protection Status on `main`:** Not currently configured on GitHub (`Branch not protected`, verified via GitHub API). Checks run and report pass/fail status on PRs and `main`, and enabling a GitHub **Branch protection rule** on `main` requiring `commit-messages`, `pr-title`, `version`, `coverage`, and `sonar` will strictly block merges when any check fails.
+
+```mermaid
+flowchart TD
+    EVENT["Pull Request / Push to main"] --> CC["commit-check.yml (PR)"]
+    EVENT --> PT["pr-title-check.yml (PR)"]
+    EVENT --> VC["version-check.yml (PR -> main)"]
+    EVENT --> COV["coverage.yml (mvn -B verify + JaCoCo 100% + artifact)"]
+    EVENT --> SQ["sonarqube.yml (mvn -B verify + SonarCloud Quality Gate)"]
+```
+
+---
+
+## CD and Deployment
+
+### How Deployment Works ([render.yaml](render.yaml))
+
+[render.yaml](render.yaml) defines one Render Blueprint Web Service (`task-management-api`) using `runtime: docker`, `dockerfilePath: ./Dockerfile`, `plan: free`, and `healthCheckPath: /health`. Because Render does not host a managed MySQL service, the container connects externally to **Aiven Cloud MySQL 8.4** using TLS.
+
+### Step-by-Step Deployment Procedure
+
+1. **Provision Cloud MySQL (Aiven):**
+   - Create a **MySQL 8.4** service on Aiven Cloud (database `defaultdb`), copy its Host, Port (`18820`), Username (`avnadmin`), and Password.
+2. **Create Render Blueprint / Web Service:**
+   - Connect your GitHub repository (`Mayur-k-s/TASK-MANAGEMENT-API`) on Render via **New -> Blueprint** using [render.yaml](render.yaml).
+3. **Set Required Secrets in Render Dashboard -> Environment (`sync: false`):**
+   - `DB_URL` = `jdbc:mysql://<aiven-host>:18820/defaultdb?sslMode=REQUIRED&serverTimezone=UTC`
+   - `DB_USERNAME` = `avnadmin`
+   - `DB_PASSWORD` = `<your Aiven password>`
+   - `CORS_ALLOWED_ORIGINS` = `https://task-management-api-bza7.onrender.com,http://localhost:3000,http://localhost:8080` *(update if frontend origins differ)*
+4. **How `PORT` & Health Check Work:**
+   - Render injects `PORT` dynamically (e.g. `10000`). [application-prod.properties](src/main/resources/application-prod.properties#L2-L3) binds Tomcat to `0.0.0.0:${PORT:8080}` while [render.yaml](render.yaml#L7) configures `healthCheckPath: /health`.
+5. **Auto-Deploy on Merge to `main`:**
+   - Every push or merged PR on `main` triggers Render to rebuild [Dockerfile](Dockerfile) (`./mvnw -B clean verify` -> Alpine runtime), swap traffic once `GET /health` returns `200`, and serve the updated app.
+
+### Free-Tier Limitations, Verification & Rollback
+
+- **Free-tier spin-down:** Render's `free` plan sleeps after ~15 minutes of inactivity. The first request after sleep triggers a **cold start** (container boot + Spring context + HikariCP TLS handshake to Aiven), typically taking **~20–60 seconds**; subsequent requests respond normally.
+- **Verify deployment:**
+  ```bash
+  curl -i https://task-management-api-bza7.onrender.com/health
+  # Expected: HTTP/2 200 {"database":"UP","status":"UP"}
+  ```
+- **Rollback:** Use **Rollback to this deploy** on a previous green build in the Render Dashboard **Events** tab, or run `git revert <commit>` and push to `main` to trigger an automatic clean rebuild.
+
+---
+
+## Security and Configuration Notes
+
+- **Secrets management:** Never commit `.env` or real database/Sonar passwords. Keep `.env` in both [.gitignore](.gitignore) and [.dockerignore](.dockerignore), and mark production secrets with `sync: false` in [render.yaml](render.yaml).
+- **Fail-fast DB password:** `spring.datasource.password=${DB_PASSWORD}` intentionally omits a default so startup fails immediately if missing.
+- **Transport encryption:** Cloud MySQL connections must specify `sslMode=REQUIRED`; Prisma Studio uses `sslaccept=accept_invalid_certs` when inspecting Aiven's CA-signed certificate without a local CA file.
+- **CORS restriction:** [WebCorsConfig.java](src/main/java/com/taskmanager/config/WebCorsConfig.java) restricts cross-origin requests on `/api/**` strictly to origins listed in `CORS_ALLOWED_ORIGINS` (disallowed origins receive `403 Forbidden` on preflight).
+- **Non-root container & error hiding:** `Dockerfile` runs as non-root user `app`; `application-prod.properties` sets `server.error.include-message=never`, `include-binding-errors=never`, `include-stacktrace=never`, and disables Swagger UI by default (`SPRINGDOC_ENABLED=false`); `GlobalExceptionHandler` logs DB/server tracebacks internally while returning safe JSON messages to clients.
+
+---
+
+## Troubleshooting
+
+| Symptom / Error | Likely Cause | Fix |
+|---|---|---|
+| `Communications link failure` / `Connection refused` | Local MySQL is stopped or unreachable on `3306` | Start local MySQL (`brew services start mysql`) or run `docker compose up --build` |
+| `Access denied` or `Could not resolve placeholder 'DB_PASSWORD'` | `.env` not sourced in shell, or wrong `DB_USERNAME`/`DB_PASSWORD` | Run `set -a && source .env && set +a` locally and verify credentials in `.env` / Render |
+| `Authentication failed` or SSL error in Prisma Studio / Aiven JDBC | Missing TLS param on Aiven URL | Use `?sslMode=REQUIRED&serverTimezone=UTC` for `DB_URL` and `?sslaccept=accept_invalid_certs` for `PRISMA_DATABASE_URL` |
+| `Bind for 0.0.0.0:8080 failed: port is already allocated` (or `5555`) | Standalone API container or local `npx prisma studio` already occupies `8080`/`5555` | Stop existing container/process (`docker stop task-management-api`) or override ports (`PORT=18080 PRISMA_STUDIO_PORT=15555 docker compose up --build`) |
+| Render `/health` times out on first hit (`Operation timed out`) | Free-tier cold start after inactivity | Wait ~30–60s and retry `GET /health` |
+| GitHub Actions `429 Too Many Requests` from Maven Central (`Coverage` / `SonarQube`) | Transient rate limit on `repo.maven.apache.org` hitting shared runner IPs | Re-run failed jobs in GitHub Actions |
+
+---
+
+## Future Improvements / Roadmap
+
+- Add **pagination and multi-field sorting** (`Pageable`) for `/api/tasks` and `/api/users`
+- Add **Flyway or Liquibase** versioned SQL migrations and switch production Hibernate to `spring.jpa.hibernate.ddl-auto=validate`
+- Add **Spring Security + JWT** authentication/authorization and per-user task ownership enforcement
+- Add **Testcontainers (MySQL 8.4)** slice/integration tests to verify real MySQL collation and constraint behavior alongside H2
+- Configure **GitHub Branch Protection rules** on `main` requiring all 5 checks before merge, and upgrade `actions/setup-java@v4` to `v5` (Node 24 compatibility)
+
+---
+
+## Contributing, License, and Author
+
+### Contributing
+
+1. Create a feature/fix branch from `main`.
+2. Follow Conventional Commits (`type(scope): message`, max 72 chars — enforced by [commit-check.yml](.github/workflows/commit-check.yml) and [pr-title-check.yml](.github/workflows/pr-title-check.yml)).
+3. Bump `<version>` in [pom.xml](pom.xml#L16) above `main` (enforced by [version-check.yml](.github/workflows/version-check.yml)).
+4. Ensure `./mvnw clean verify` passes with **100% JaCoCo line & branch coverage** before opening a PR.
+
+### License
+
+**Not specified** — no `LICENSE` file or `<licenses>` metadata is currently present in this repository.
+
+### Author
+
+- **Mayur** — [@Mayur-k-s](https://github.com/Mayur-k-s) · [TASK-MANAGEMENT-API](https://github.com/Mayur-k-s/TASK-MANAGEMENT-API)

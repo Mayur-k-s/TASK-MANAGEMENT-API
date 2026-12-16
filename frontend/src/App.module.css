@@ -1,0 +1,19 @@
+.navbar {
+  border-inline-end: none;
+  background-color: var(--mantine-color-white);
+}
+
+.header {
+  background-color: var(--mantine-color-white);
+  border-bottom: 1px solid #e9eaeb;
+}
+
+.main {
+  background-color: var(--mantine-color-white);
+  min-height: 100dvh;
+}
+
+.comingSoon {
+  max-width: 420px;
+  padding-top: var(--mantine-spacing-lg);
+}
