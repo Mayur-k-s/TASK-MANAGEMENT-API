@@ -1,0 +1,19 @@
+$kind: http-request
+url: "{{baseUrl}}/mock/email"
+method: POST
+headers:
+  Content-Type: application/json
+  Idempotency-Key: flaky-7-{{$guid}}
+body:
+  type: text
+  content: |-
+    {
+      "to": "alice@example.com",
+      "subject": "Flaky test 7",
+      "body": "May succeed (200) or fail (500)"
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('Delivered (200) — fails with 500 when provider breaks', () => pm.response.to.have.status(200));
+    language: text/javascript
+order: 9000

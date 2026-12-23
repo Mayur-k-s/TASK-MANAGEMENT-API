@@ -1,0 +1,27 @@
+$kind: http-request
+url: "{{baseUrl}}/api/tasks"
+method: POST
+headers:
+  Authorization: Bearer {{aliceToken}}
+  Idempotency-Key: "{{idempotencyKey}}"
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "title": "{{idempotentTitle}}",
+      "description": "Same key returns same task",
+      "userId": 1
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      pm.collectionVariables.set('idempotencyKey', pm.variables.replaceIn('{{$guid}}'));
+      pm.collectionVariables.set('idempotentTitle', 'Postman Idempotent ' + Date.now());
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('Status is 201', () => pm.response.to.have.status(201));
+      pm.collectionVariables.set('createdTaskId', String(pm.response.json().id));
+    language: text/javascript
+order: 1000

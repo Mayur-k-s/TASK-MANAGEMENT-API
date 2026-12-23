@@ -1,0 +1,22 @@
+$kind: http-request
+description: "Edge case: email is not trimmed and @Email rejects surrounding spaces."
+url: "{{baseUrl}}/api/users"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Test",
+      "email": " mayur@example.com "
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 400 (validation)", function () { pm.response.to.have.status(400); });
+      pm.test("Email error returned", function () {
+          pm.expect(pm.response.json().errors.email).to.include("email is not valid");
+      });
+    language: text/javascript
+order: 7000

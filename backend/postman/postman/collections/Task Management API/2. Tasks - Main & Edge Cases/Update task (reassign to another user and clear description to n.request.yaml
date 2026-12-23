@@ -1,0 +1,33 @@
+$kind: http-request
+name: Update task (reassign to another user and clear description to null)
+description: "Edge case: reassigns task from userId2 to userId and clears description to null."
+url: "{{baseUrl}}/api/tasks/{{taskId4}}"
+method: PUT
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "Reassigned task",
+      "description": null,
+      "status": "IN_PROGRESS",
+      "userId": {{userId}}
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 200 (ok)", function () { pm.response.to.have.status(200); });
+      pm.test("Task reassigned and description cleared", function () {
+          const data = pm.response.json();
+          pm.expect(data.id).to.eql(Number(pm.collectionVariables.get("taskId4")));
+          pm.expect(data.title).to.eql("Reassigned task");
+          pm.expect(data.description).to.be.null;
+          pm.expect(data.status).to.eql("IN_PROGRESS");
+          pm.expect(data.userId).to.eql(Number(pm.collectionVariables.get("userId")));
+          pm.expect(data.dueDate).to.be.null;
+          pm.expect(data.priority).to.eql("MEDIUM");
+          pm.expect(data.overdue).to.eql(false);
+      });
+    language: text/javascript
+order: 16000

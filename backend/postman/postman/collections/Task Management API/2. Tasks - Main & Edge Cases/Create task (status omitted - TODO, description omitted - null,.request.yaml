@@ -1,0 +1,32 @@
+$kind: http-request
+name: Create task (status omitted -> TODO, description omitted -> null, defaults priority MEDIUM)
+description: Creates a task without status, description, dueDate, or priority and checks default values.
+url: "{{baseUrl}}/api/tasks"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "Write README",
+      "userId": {{userId}}
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 201 (created)", function () { pm.response.to.have.status(201); });
+      pm.test("Defaults status=TODO, priority=MEDIUM, dueDate=null, overdue=false", function () {
+          const data = pm.response.json();
+          pm.expect(data.id).to.be.a("number");
+          pm.expect(data.title).to.eql("Write README");
+          pm.expect(data.description).to.be.null;
+          pm.expect(data.status).to.eql("TODO");
+          pm.expect(data.userId).to.eql(Number(pm.collectionVariables.get("userId")));
+          pm.expect(data.dueDate).to.be.null;
+          pm.expect(data.priority).to.eql("MEDIUM");
+          pm.expect(data.overdue).to.eql(false);
+          pm.collectionVariables.set("taskId", data.id);
+      });
+    language: text/javascript
+order: 1000

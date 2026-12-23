@@ -1,0 +1,22 @@
+$kind: http-request
+url: "{{baseUrl}}/api/tasks/999999"
+method: PUT
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "Missing task",
+      "status": "TODO",
+      "userId": 999999
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 404", function () { pm.response.to.have.status(404); });
+      pm.test("Message mentions Task 999999 not found", function () {
+          pm.expect(pm.response.json().message).to.eql("Task 999999 not found");
+      });
+    language: text/javascript
+order: 54000

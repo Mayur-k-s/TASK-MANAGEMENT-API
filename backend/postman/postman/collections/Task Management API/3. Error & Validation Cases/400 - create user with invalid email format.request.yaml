@@ -1,0 +1,23 @@
+$kind: http-request
+url: "{{baseUrl}}/api/users"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Test",
+      "email": "not-an-email"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 400 (validation)", function () { pm.response.to.have.status(400); });
+      pm.test("Email format error returned", function () {
+          const e = pm.response.json().errors;
+          pm.expect(e.email).to.include("email is not valid");
+          pm.expect(e).to.not.have.property("name");
+      });
+    language: text/javascript
+order: 6000

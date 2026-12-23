@@ -1,0 +1,26 @@
+$kind: http-request
+url: "{{baseUrl}}/api/users/{{userIdFallback}}"
+method: PUT
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "999",
+      "email": "bad-email"
+    }
+scripts:
+  - type: beforeRequest
+    code: pm.collectionVariables.set("userIdFallback", pm.collectionVariables.get("userId") || "1");
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 400", function () { pm.response.to.have.status(400); });
+      pm.test("Both name and email validation errors returned", function () {
+          const e = pm.response.json().errors;
+          pm.expect(e.name).to.include("name must contain at least one letter");
+          pm.expect(e.email).to.include("email is not valid");
+      });
+    language: text/javascript
+order: 9000

@@ -1,0 +1,21 @@
+$kind: http-request
+url: "{{baseUrl}}/api/auth/login"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "username": "alice@example.com",
+      "password": "password123"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Status is 200', () => pm.response.to.have.status(200));
+      const body = pm.response.json();
+      pm.test('Has RS256 accessToken', () => pm.expect(body.accessToken).to.be.a('string').and.not.empty);
+      pm.collectionVariables.set('aliceToken', body.accessToken);
+    language: text/javascript
+order: 2000

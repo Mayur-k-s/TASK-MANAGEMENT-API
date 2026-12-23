@@ -1,0 +1,284 @@
+{
+  "info": {
+    "name": "Fake Email Provider — /mock/email (Pass, Duplicate, Flaky 500s)",
+    "description": "Demonstrates the flaky fake email provider (POST /mock/email).\n\nHow to see SOME PASS (200) and SOME FAIL (500):\n1. Start api with failure rate 0.3:\n   MOCK_FAILURE_RATE=0.3 docker compose up -d api\n2. Run this collection in Postman Collection Runner (Delay: 0ms).\n   - ~70% return 200 (green PASS)\n   - ~30% return 500 (red FAIL)\n   - Duplicate key returns 200 with status: 'duplicate_ignored'\n3. Restore api when done:\n   MOCK_FAILURE_RATE=0.0 docker compose up -d api",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "mockKey", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Send Email (Fresh Key -> expect 200 sent)",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('mockKey', 'demo-key-' + Date.now());"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Sent successfully (200)', () => pm.response.to.have.status(200));",
+              "pm.test('Status is sent', () => pm.expect(pm.response.json().status).to.eql('sent'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Idempotency-Key", "value": "{{mockKey}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"to\": \"alice@example.com\",\n  \"subject\": \"First email\",\n  \"body\": \"Testing fresh Idempotency-Key\"\n}"
+        },
+        "url": "{{baseUrl}}/mock/email"
+      }
+    },
+    {
+      "name": "2. Retry Same Key (expect 200 duplicate_ignored)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Duplicate was ignored', () => pm.expect(pm.response.json().status).to.eql('duplicate_ignored'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Idempotency-Key", "value": "{{mockKey}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"to\": \"alice@example.com\",\n  \"subject\": \"Retry email\",\n  \"body\": \"Same Idempotency-Key must be ignored\"\n}"
+        },
+        "url": "{{baseUrl}}/mock/email"
+      }
+    },
+    {
+      "name": "3. Flaky Email #1 (some 200, some 500)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Delivered (200) — fails with 500 when provider breaks', () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Idempotency-Key", "value": "flaky-1-{{$guid}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"to\": \"alice@example.com\",\n  \"subject\": \"Flaky test 1\",\n  \"body\": \"May succeed (200) or fail (500)\"\n}"
+        },
+        "url": "{{baseUrl}}/mock/email"
+      }
+    },
+    {
+      "name": "4. Flaky Email #2 (some 200, some 500)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Delivered (200) — fails with 500 when provider breaks', () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Idempotency-Key", "value": "flaky-2-{{$guid}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"to\": \"alice@example.com\",\n  \"subject\": \"Flaky test 2\",\n  \"body\": \"May succeed (200) or fail (500)\"\n}"
+        },
+        "url": "{{baseUrl}}/mock/email"
+      }
+    },
+    {
+      "name": "5. Flaky Email #3 (some 200, some 500)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Delivered (200) — fails with 500 when provider breaks', () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Idempotency-Key", "value": "flaky-3-{{$guid}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"to\": \"alice@example.com\",\n  \"subject\": \"Flaky test 3\",\n  \"body\": \"May succeed (200) or fail (500)\"\n}"
+        },
+        "url": "{{baseUrl}}/mock/email"
+      }
+    },
+    {
+      "name": "6. Flaky Email #4 (some 200, some 500)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Delivered (200) — fails with 500 when provider breaks', () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Idempotency-Key", "value": "flaky-4-{{$guid}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"to\": \"alice@example.com\",\n  \"subject\": \"Flaky test 4\",\n  \"body\": \"May succeed (200) or fail (500)\"\n}"
+        },
+        "url": "{{baseUrl}}/mock/email"
+      }
+    },
+    {
+      "name": "7. Flaky Email #5 (some 200, some 500)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Delivered (200) — fails with 500 when provider breaks', () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Idempotency-Key", "value": "flaky-5-{{$guid}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"to\": \"alice@example.com\",\n  \"subject\": \"Flaky test 5\",\n  \"body\": \"May succeed (200) or fail (500)\"\n}"
+        },
+        "url": "{{baseUrl}}/mock/email"
+      }
+    },
+    {
+      "name": "8. Flaky Email #6 (some 200, some 500)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Delivered (200) — fails with 500 when provider breaks', () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Idempotency-Key", "value": "flaky-6-{{$guid}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"to\": \"alice@example.com\",\n  \"subject\": \"Flaky test 6\",\n  \"body\": \"May succeed (200) or fail (500)\"\n}"
+        },
+        "url": "{{baseUrl}}/mock/email"
+      }
+    },
+    {
+      "name": "9. Flaky Email #7 (some 200, some 500)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Delivered (200) — fails with 500 when provider breaks', () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Idempotency-Key", "value": "flaky-7-{{$guid}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"to\": \"alice@example.com\",\n  \"subject\": \"Flaky test 7\",\n  \"body\": \"May succeed (200) or fail (500)\"\n}"
+        },
+        "url": "{{baseUrl}}/mock/email"
+      }
+    },
+    {
+      "name": "10. Flaky Email #8 (some 200, some 500)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Delivered (200) — fails with 500 when provider breaks', () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Idempotency-Key", "value": "flaky-8-{{$guid}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"to\": \"alice@example.com\",\n  \"subject\": \"Flaky test 8\",\n  \"body\": \"May succeed (200) or fail (500)\"\n}"
+        },
+        "url": "{{baseUrl}}/mock/email"
+      }
+    }
+  ]
+}

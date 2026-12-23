@@ -1,0 +1,35 @@
+$kind: http-request
+description: PATCH updating dueDate to a new future date (+20 days) succeeds (200).
+url: "{{baseUrl}}/api/tasks/{{taskDueFutureId}}"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "dueDate": "{{futureDate2}}"
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      function localDateOffset(days) {
+          const d = new Date();
+          d.setDate(d.getDate() + days);
+          const y = d.getFullYear();
+          const m = String(d.getMonth() + 1).padStart(2, "0");
+          const day = String(d.getDate()).padStart(2, "0");
+          return `${y}-${m}-${day}`;
+      }
+      pm.collectionVariables.set("futureDate2", localDateOffset(20));
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 200 (ok)", function () { pm.response.to.have.status(200); });
+      pm.test("dueDate updated to new future date and overdue is false", function () {
+          const data = pm.response.json();
+          pm.expect(data.dueDate).to.eql(pm.collectionVariables.get("futureDate2"));
+          pm.expect(data.overdue).to.eql(false);
+      });
+    language: text/javascript
+order: 29000

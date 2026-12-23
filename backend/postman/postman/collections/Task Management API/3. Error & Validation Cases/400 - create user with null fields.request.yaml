@@ -1,0 +1,23 @@
+$kind: http-request
+url: "{{baseUrl}}/api/users"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": null,
+      "email": null
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 400", function () { pm.response.to.have.status(400); });
+      pm.test("Null fields are reported", function () {
+          const e = pm.response.json().errors;
+          pm.expect(e.name).to.include("name is required");
+          pm.expect(e.email).to.include("email is required");
+      });
+    language: text/javascript
+order: 3000

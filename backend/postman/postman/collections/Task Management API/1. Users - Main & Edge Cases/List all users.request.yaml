@@ -1,0 +1,20 @@
+$kind: http-request
+url: "{{baseUrl}}/api/users"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 200 (ok)", function () { pm.response.to.have.status(200); });
+      pm.test("Response is a non-empty array with valid user objects", function () {
+          const arr = pm.response.json();
+          pm.expect(arr).to.be.an("array").that.is.not.empty;
+          arr.forEach(u => {
+              pm.expect(u).to.have.all.keys("id", "name", "email");
+          });
+          const ids = arr.map(u => u.id);
+          pm.expect(ids).to.include(Number(pm.collectionVariables.get("userId")));
+          pm.expect(ids).to.include(Number(pm.collectionVariables.get("userId2")));
+          pm.expect(ids).to.include(Number(pm.collectionVariables.get("boundaryUserId")));
+      });
+    language: text/javascript
+order: 4000

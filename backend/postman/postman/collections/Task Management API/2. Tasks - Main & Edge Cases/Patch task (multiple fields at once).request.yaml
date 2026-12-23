@@ -1,0 +1,45 @@
+$kind: http-request
+description: Updates title, description, status, userId, priority, and dueDate together in one PATCH request.
+url: "{{baseUrl}}/api/tasks/{{taskId}}"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "Multi-Patched Task",
+      "description": "Updated via PATCH",
+      "status": "DONE",
+      "userId": {{userId}},
+      "priority": "HIGH",
+      "dueDate": "{{futureDate}}"
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      function localDateOffset(days) {
+          const d = new Date();
+          d.setDate(d.getDate() + days);
+          const y = d.getFullYear();
+          const m = String(d.getMonth() + 1).padStart(2, "0");
+          const day = String(d.getDate()).padStart(2, "0");
+          return `${y}-${m}-${day}`;
+      }
+      pm.collectionVariables.set("futureDate", localDateOffset(10));
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 200 (ok)", function () { pm.response.to.have.status(200); });
+      pm.test("All patched fields updated accurately", function () {
+          const data = pm.response.json();
+          pm.expect(data.title).to.eql("Multi-Patched Task");
+          pm.expect(data.description).to.eql("Updated via PATCH");
+          pm.expect(data.status).to.eql("DONE");
+          pm.expect(data.userId).to.eql(Number(pm.collectionVariables.get("userId")));
+          pm.expect(data.priority).to.eql("HIGH");
+          pm.expect(data.dueDate).to.eql(pm.collectionVariables.get("futureDate"));
+          pm.expect(data.overdue).to.eql(false);
+      });
+    language: text/javascript
+order: 23000

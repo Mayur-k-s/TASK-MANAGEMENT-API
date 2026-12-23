@@ -1,0 +1,14 @@
+$kind: http-request
+description: Confirms PATCH with uppercase own email was persisted.
+url: "{{baseUrl}}/api/users/{{userId}}"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 200 (ok)", function () { pm.response.to.have.status(200); });
+      pm.test("Persisted email matches uppercase value", function () {
+          const data = pm.response.json();
+          pm.expect(data.email).to.eql(pm.collectionVariables.get("userEmailAltCase"));
+      });
+    language: text/javascript
+order: 13000

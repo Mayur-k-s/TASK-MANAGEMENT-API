@@ -1,0 +1,31 @@
+$kind: http-request
+name: 400 - create task exceeding max lengths (title > 100, description > 500)
+url: "{{baseUrl}}/api/tasks"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "{{longTaskTitle}}",
+      "description": "{{longTaskDescription}}",
+      "userId": {{userIdFallback}}
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      pm.collectionVariables.set("userIdFallback", pm.collectionVariables.get("userId") || "1");
+      pm.collectionVariables.set("longTaskTitle", "T".repeat(101));
+      pm.collectionVariables.set("longTaskDescription", "D".repeat(501));
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 400", function () { pm.response.to.have.status(400); });
+      pm.test("Max length errors returned for title and description", function () {
+          const e = pm.response.json().errors;
+          pm.expect(e.title).to.include("title must be at most 100 characters");
+          pm.expect(e.description).to.include("description must be at most 500 characters");
+      });
+    language: text/javascript
+order: 18000

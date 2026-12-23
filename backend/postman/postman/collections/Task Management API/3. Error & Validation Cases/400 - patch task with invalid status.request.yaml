@@ -1,0 +1,23 @@
+$kind: http-request
+url: "{{baseUrl}}/api/tasks/{{taskIdFallback}}"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "status": "FINISHED"
+    }
+scripts:
+  - type: beforeRequest
+    code: pm.collectionVariables.set("taskIdFallback", pm.collectionVariables.get("taskId") || "1");
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 400", function () { pm.response.to.have.status(400); });
+      pm.test("Message lists valid statuses", function () {
+          pm.expect(pm.response.json().message).to.include("Valid statuses");
+      });
+    language: text/javascript
+order: 32000

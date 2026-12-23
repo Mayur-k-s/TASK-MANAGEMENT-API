@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{baseUrl}}/api/users/{{userId}}"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 200 (ok)", function () { pm.response.to.have.status(200); });
+      pm.test("Returns the created user with exact fields", function () {
+          const data = pm.response.json();
+          pm.expect(data.id).to.eql(Number(pm.collectionVariables.get("userId")));
+          pm.expect(data.name).to.eql("Mayur");
+          pm.expect(data.email).to.eql(pm.collectionVariables.get("userEmail"));
+      });
+    language: text/javascript
+order: 5000

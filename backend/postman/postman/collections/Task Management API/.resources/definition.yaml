@@ -1,0 +1,52 @@
+$kind: collection
+description: |-
+  Users and Tasks REST API (file storage). Run the folders in order with the Collection Runner: IDs, local dates, and test inputs are passed between requests through collection variables.
+
+  Folder 1 & 2 cover main CRUD flows, PATCH partial updates, due dates & overdue checks, priorities (LOW/MEDIUM/HIGH), search filters, and sorting (priority / dueDate).
+  Folder 3 covers validation, PATCH empty/invalid cases, past/invalid due dates, priority/sort errors, malformed JSON, method/media-type errors, 404s, and 409 conflicts.
+  Folder 4 cleans up all created test records and verifies deletion.
+variables:
+  baseUrl: http://localhost:8080
+  userId: ""
+  userId2: ""
+  boundaryUserId: ""
+  sortUserId: ""
+  userEmail: ""
+  userEmail2: ""
+  userEmailAltCase: ""
+  userEmailPatched: ""
+  boundaryUserEmailUpdated: ""
+  sortUserEmail: ""
+  maxUserName: ""
+  maxUserEmail: ""
+  longName: ""
+  longEmail: ""
+  taskId: ""
+  taskId2: ""
+  taskId3: ""
+  taskId4: ""
+  taskDueFutureId: ""
+  taskDueTodayId: ""
+  taskDoneDueId: ""
+  sortTaskLowId: ""
+  sortTaskHighLateId: ""
+  sortTaskMediumId: ""
+  sortTaskHighSoonId: ""
+  maxTitle: ""
+  maxDescription: ""
+  longTaskTitle: ""
+  longTaskDescription: ""
+  todayDate: ""
+  futureDate: ""
+  futureDate2: ""
+  pastDate: ""
+  sortDueSoon: ""
+  sortDueMid: ""
+  sortDueLate: ""
+  userIdFallback: "1"
+  userId2Fallback: "1"
+  taskIdFallback: "1"
+  taskDueFutureFallback: "1"
+  userEmailFallback: ""
+  dupExactEmail: ""
+  dupOppositeCaseEmail: ""

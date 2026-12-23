@@ -1,0 +1,17 @@
+# Use this workspace to collaborate
+workspace:
+  id: db2a4750-a384-4afa-82a7-23fe5c3b38f1
+
+localResources:
+  collections:
+    - ../Mock-Email-Provider.postman_collection.json
+    - ../System-Design-JWT-Nginx-Outbox.postman_collection.json
+    - ../Task-Management-API.postman_collection.json
+
+# Each entry here maps a local resource to one or more corresponding objects in Postman Cloud
+
+cloudResources:
+  collections:
+    ../postman/collections/Fake Email Provider — -mock-email (Pass, Duplicate, Flaky 500s: 72df5bfb-7526-49cb-a2a8-dc804f0f5a97
+    ../postman/collections/Task Management API — System Design (JWT, nginx, Idempotency,: b4fd2fb0-d98e-419a-a1b0-ed700ad0042e
+    ../postman/collections/Task Management API: 00f81c2d-2687-4dd9-ad67-aafc80cf8622

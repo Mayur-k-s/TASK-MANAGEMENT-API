@@ -61,7 +61,7 @@ flowchart LR
 ## 2. How Dependencies Are Installed & Resolved (`pom.xml`)
 
 ### How Maven Installs Dependencies
-1. **Maven Wrapper (`./mvnw` / `mvnw.cmd`) or `mvn`:** Reads [pom.xml](pom.xml) at the project root.
+1. **Maven Wrapper (`cd backend && ./mvnw` / `mvnw.cmd`) or `mvn`:** Reads [pom.xml](backend/pom.xml) inside `backend/`.
 2. **Parent POM (`spring-boot-starter-parent:4.1.2`):** Provides managed dependency versions (Spring Boot `4.1.2`, Spring Framework 7, Tomcat 11, Jackson 3, Hibernate Validator, JUnit 5) and compiler settings (`java.version = 27`) so individual starters don't need explicit `<version>` tags.
 3. **Local Cache (`~/.m2/repository/`):** On first build/run, Maven downloads `.jar` files from Maven Central into `~/.m2/repository/` and reuses them on later runs.
 4. **Build & Run (`spring-boot-maven-plugin`):** Compiles `.java` files into `target/classes/`, puts all dependency JARs on the runtime classpath, and launches `TaskManagerApplication.main()`.
@@ -75,9 +75,9 @@ flowchart LR
 | `springdoc-openapi-starter-webmvc-ui` (`3.2.1`) | SpringDoc for Spring Boot 4: auto-scans controllers + Jakarta validation annotations and serves `/v3/api-docs` (OpenAPI 3.1 JSON) and `/swagger-ui.html`. |
 | `spring-boot-starter-test` (`scope: test`) | JUnit 5, Spring Test / `MockMvc`, AssertJ, Mockito for automated tests (excluded from final production JAR). |
 
-### Configuration (`src/main/resources/application.properties`)
+### Configuration (`backend/src/main/resources/application.properties`)
 - `spring.application.name=${SPRING_APPLICATION_NAME:task-management-api}` — names the Spring Boot app (`task-management-api` unless `SPRING_APPLICATION_NAME` env var overrides it).
-- `server.port=${SERVER_PORT:8080}` — sets the HTTP port (`8080` by default, or overridden via `SERVER_PORT=9090 ./mvnw spring-boot:run`).
+- `server.port=${SERVER_PORT:8080}` — sets the HTTP port (`8080` by default, or overridden via `cd backend && SERVER_PORT=9090 ./mvnw spring-boot:run`).
 
 ---
 
@@ -118,9 +118,9 @@ Creation order inside Spring IoC Container:
 ### Entry Point & Config
 | File | Role |
 |---|---|
-| `src/main/java/com/taskmanager/TaskManagerApplication.java` | Entry point (`main` + `@SpringBootApplication`). Boots Spring Context and Tomcat. |
-| `src/main/resources/application.properties` | Configures app name and server port with environment-variable fallbacks. |
-| `pom.xml` | Maven build descriptor, Java 27 target, Spring Boot `4.1.2` parent, and dependencies. |
+| `backend/src/main/java/com/taskmanager/TaskManagerApplication.java` | Entry point (`main` + `@SpringBootApplication`). Boots Spring Context and Tomcat. |
+| `backend/src/main/resources/application.properties` | Configures app name and server port with environment-variable fallbacks. |
+| `backend/pom.xml` | Maven build descriptor, Java 27 target, Spring Boot `4.1.2` parent, and dependencies. |
 
 ### Controllers (`com.taskmanager.controller`)
 Controllers handle HTTP routing, parameter extraction, `@Valid` triggering, HTTP status codes, and returning DTOs. They contain **zero** business rules or file logic.
@@ -371,7 +371,7 @@ Whenever an error occurs before or inside a controller, Spring routes the except
 
 ## 9. How Postman & Swagger UI Fit In
 
-- **Postman ([Task-Management-API.postman_collection.json](postman/Task-Management-API.postman_collection.json)):**
+- **Postman ([Task-Management-API.postman_collection.json](backend/postman/Task-Management-API.postman_collection.json)):**
   - Runs externally against `http://localhost:8080`.
   - Pre-request scripts prepare dynamic variables (`userEmail`, boundary lengths, fallbacks); Spring Boot processes each request and returns HTTP status + JSON; Test scripts (`pm.test` / `pm.expect`) assert statuses, response schemas, error messages, and clean up created data in Folder 4.
 - **Swagger UI (`http://localhost:8080/swagger-ui.html` & `/v3/api-docs`):**

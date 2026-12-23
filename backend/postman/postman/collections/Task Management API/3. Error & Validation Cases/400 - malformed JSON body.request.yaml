@@ -1,0 +1,21 @@
+$kind: http-request
+url: "{{baseUrl}}/api/users"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Broken JSON",
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 400", function () { pm.response.to.have.status(400); });
+      pm.test("Unreadable JSON message returned", function () {
+          const body = pm.response.json();
+          pm.expect(body.status).to.eql(400);
+          pm.expect(body.message).to.include("not valid JSON");
+      });
+    language: text/javascript
+order: 43000

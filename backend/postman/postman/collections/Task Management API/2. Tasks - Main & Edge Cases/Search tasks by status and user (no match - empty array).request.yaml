@@ -1,0 +1,17 @@
+$kind: http-request
+name: Search tasks by status and user (no match -> empty array)
+description: Valid filter combination with no matches must return 200 and an empty array.
+url: "{{baseUrl}}/api/tasks?status=DONE&userId={{userId}}"
+method: GET
+queryParams:
+  status: DONE
+  userId: "{{userId}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 200 (ok)", function () { pm.response.to.have.status(200); });
+      pm.test("Returns empty array when no tasks match", function () {
+          pm.expect(pm.response.json()).to.be.an("array").that.is.empty;
+      });
+    language: text/javascript
+order: 12000

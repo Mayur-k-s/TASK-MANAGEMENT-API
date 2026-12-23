@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{baseUrl}}/api/tasks?userId=999999"
+method: GET
+queryParams:
+  userId: "999999"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 200 (ok)", function () { pm.response.to.have.status(200); });
+      pm.test("Returns empty array for unknown userId", function () {
+          pm.expect(pm.response.json()).to.be.an("array").that.is.empty;
+      });
+    language: text/javascript
+order: 13000

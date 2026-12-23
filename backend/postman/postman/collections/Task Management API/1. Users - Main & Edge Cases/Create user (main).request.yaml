@@ -1,0 +1,32 @@
+$kind: http-request
+description: Creates a user and stores id in {{userId}}.
+url: "{{baseUrl}}/api/users"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Mayur",
+      "email": "{{userEmail}}"
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      // unique email each run so collection can run cleanly against existing data files
+      const suffix = Date.now() + "_" + Math.floor(1000 + Math.random() * 9000);
+      pm.collectionVariables.set("userEmail", "user" + suffix + "@example.com");
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 201 (created)", function () { pm.response.to.have.status(201); });
+      pm.test("Response has id, name, and email", function () {
+          const data = pm.response.json();
+          pm.expect(data.id).to.be.a("number");
+          pm.expect(data.name).to.eql("Mayur");
+          pm.expect(data.email).to.eql(pm.collectionVariables.get("userEmail"));
+          pm.collectionVariables.set("userId", data.id);
+      });
+    language: text/javascript
+order: 1000

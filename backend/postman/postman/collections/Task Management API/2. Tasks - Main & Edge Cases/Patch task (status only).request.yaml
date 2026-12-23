@@ -1,0 +1,29 @@
+$kind: http-request
+description: Changes only status on taskId; title, description, userId, dueDate, priority remain unchanged.
+url: "{{baseUrl}}/api/tasks/{{taskId}}"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "status": "IN_PROGRESS"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 200 (ok)", function () { pm.response.to.have.status(200); });
+      pm.test("Only status changed", function () {
+          const data = pm.response.json();
+          pm.expect(data.id).to.eql(Number(pm.collectionVariables.get("taskId")));
+          pm.expect(data.title).to.eql("Write README v2");
+          pm.expect(data.description).to.eql("Done");
+          pm.expect(data.status).to.eql("IN_PROGRESS");
+          pm.expect(data.userId).to.eql(Number(pm.collectionVariables.get("userId")));
+          pm.expect(data.dueDate).to.be.null;
+          pm.expect(data.priority).to.eql("MEDIUM");
+          pm.expect(data.overdue).to.eql(false);
+      });
+    language: text/javascript
+order: 17000

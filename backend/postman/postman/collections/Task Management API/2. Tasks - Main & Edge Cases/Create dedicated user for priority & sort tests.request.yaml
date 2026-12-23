@@ -1,0 +1,29 @@
+$kind: http-request
+description: Dedicated owner so sort and priority assertions are isolated from existing data in data/tasks.json.
+url: "{{baseUrl}}/api/users"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Sort User",
+      "email": "{{sortUserEmail}}"
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      const suffix = Date.now() + "_" + Math.floor(1000 + Math.random() * 9000);
+      pm.collectionVariables.set("sortUserEmail", "sort" + suffix + "@example.com");
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 201 (created)", function () { pm.response.to.have.status(201); });
+      pm.test("Saved sortUserId", function () {
+          const data = pm.response.json();
+          pm.expect(data.id).to.be.a("number");
+          pm.collectionVariables.set("sortUserId", data.id);
+      });
+    language: text/javascript
+order: 32000

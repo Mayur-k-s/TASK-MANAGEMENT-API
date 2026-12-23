@@ -1,0 +1,20 @@
+$kind: http-request
+url: "{{baseUrl}}/api/users/abc"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Valid Name"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 400", function () { pm.response.to.have.status(400); });
+      pm.test("Message mentions invalid id parameter", function () {
+          pm.expect(pm.response.json().message).to.include("Invalid value 'abc' for parameter 'id'");
+      });
+    language: text/javascript
+order: 13000

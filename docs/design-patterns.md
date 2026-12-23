@@ -24,7 +24,7 @@ HTTP -> Controller (@Valid DTO) -> Service (@Transactional) -> Mapper (DTO <-> E
 ## Pattern Details
 
 ### 1. Layered Architecture
-`TaskController` (`src/main/java/com/taskmanager/controller/TaskController.java:50-54`) only delegates DTOs to `TaskService`, which coordinates `TaskMapper` and `TaskRepository`:
+`TaskController` (`backend/src/main/java/com/taskmanager/controller/TaskController.java:50-54`) only delegates DTOs to `TaskService`, which coordinates `TaskMapper` and `TaskRepository`:
 ```java
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
@@ -35,7 +35,7 @@ HTTP -> Controller (@Valid DTO) -> Service (@Transactional) -> Mapper (DTO <-> E
 Without strict layering, `@Valid` HTTP handling, transaction boundaries, and JPA queries would mix inside controllers and resist isolated testing.
 
 ### 2. Repository
-Services depend only on interfaces such as `TaskRepository` (`src/main/java/com/taskmanager/repository/TaskRepository.java:8-11`), keeping Criteria API details inside `TaskRepositoryImpl`:
+Services depend only on interfaces such as `TaskRepository` (`backend/src/main/java/com/taskmanager/repository/TaskRepository.java:8-11`), keeping Criteria API details inside `TaskRepositoryImpl`:
 ```java
 public interface TaskRepository extends
         JpaRepository<Task, Long>,
@@ -45,7 +45,7 @@ public interface TaskRepository extends
 Without repositories, services would call `EntityManager` directly, duplicating Criteria boilerplate across use cases and preventing simple interface mocking.
 
 ### 3. DTO + Mapper
-Controllers exchange immutable Java records and delegate all entity conversions to `UserMapper` and `TaskMapper` (`src/main/java/com/taskmanager/mapper/UserMapper.java:38-40`):
+Controllers exchange immutable Java records and delegate all entity conversions to `UserMapper` and `TaskMapper` (`backend/src/main/java/com/taskmanager/mapper/UserMapper.java:38-40`):
 ```java
     public UserResponse toResponse(User user) {
         return new UserResponse(user.getId(), user.getName(), user.getEmail());
@@ -54,7 +54,7 @@ Controllers exchange immutable Java records and delegate all entity conversions 
 Without DTOs and mappers, JPA entities and lazy proxies would leak into JSON responses and field normalization/defaults would duplicate across layers.
 
 ### 4. Dependency Injection
-Every controller, service, and repository helper receives its collaborators through constructors (`src/main/java/com/taskmanager/service/UserLookup.java:14-16`):
+Every controller, service, and repository helper receives its collaborators through constructors (`backend/src/main/java/com/taskmanager/service/UserLookup.java:14-16`):
 ```java
     public UserLookup(UserRepository users) {
         this.users = users;
@@ -63,7 +63,7 @@ Every controller, service, and repository helper receives its collaborators thro
 Without constructor injection, components would instantiate `new` dependencies or use field injection, hiding required collaborators and complicating fixed-`Clock` and Mockito tests.
 
 ### 5. Strategy
-`TaskSortStrategy` implementations are discovered via Spring DI and registered with a startup enum check in `TaskRepositoryImpl` (`src/main/java/com/taskmanager/repository/TaskRepositoryImpl.java:39-42`), following earlier cleanup that moved sorting out of `TaskSpecifications`:
+`TaskSortStrategy` implementations are discovered via Spring DI and registered with a startup enum check in `TaskRepositoryImpl` (`backend/src/main/java/com/taskmanager/repository/TaskRepositoryImpl.java:39-42`), following earlier cleanup that moved sorting out of `TaskSpecifications`:
 ```java
         if (!bySort.keySet().containsAll(EnumSet.allOf(TaskSort.class))) {
             throw new IllegalStateException("Missing sort strategy for one or more TaskSort values");
@@ -73,7 +73,7 @@ Without constructor injection, components would instantiate `new` dependencies o
 Without Strategy, adding a `TaskSort` option would force editing conditional `if`/`switch` blocks in query builders or services instead of adding one enum value and bean.
 
 ### 6. Specification
-`TaskSpecifications.buildPredicates` (`src/main/java/com/taskmanager/repository/TaskSpecifications.java:46-51`) appends each optional JPA Criteria predicate only when its filter argument is non-null:
+`TaskSpecifications.buildPredicates` (`backend/src/main/java/com/taskmanager/repository/TaskSpecifications.java:46-51`) appends each optional JPA Criteria predicate only when its filter argument is non-null:
 ```java
         List<Predicate> predicates = new ArrayList<>();
         addIfPresent(predicates, status, () -> cb.equal(root.get(FIELD_STATUS), status));

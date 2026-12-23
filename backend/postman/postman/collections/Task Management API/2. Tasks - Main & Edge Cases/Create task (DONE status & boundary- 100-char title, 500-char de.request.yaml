@@ -1,0 +1,39 @@
+$kind: http-request
+name: "Create task (DONE status & boundary: 100-char title, 500-char description)"
+description: Tests explicit DONE status plus exact maximum lengths (title=100, description=500) on second user.
+url: "{{baseUrl}}/api/tasks"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "{{maxTitle}}",
+      "description": "{{maxDescription}}",
+      "status": "DONE",
+      "userId": {{userId2}}
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      pm.collectionVariables.set("maxTitle", "T".repeat(100));
+      pm.collectionVariables.set("maxDescription", "D".repeat(500));
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 201 (created)", function () { pm.response.to.have.status(201); });
+      pm.test("Boundary lengths and DONE status accepted", function () {
+          const data = pm.response.json();
+          pm.expect(data.id).to.be.a("number");
+          pm.expect(data.title.length).to.eql(100);
+          pm.expect(data.description.length).to.eql(500);
+          pm.expect(data.status).to.eql("DONE");
+          pm.expect(data.userId).to.eql(Number(pm.collectionVariables.get("userId2")));
+          pm.expect(data.dueDate).to.be.null;
+          pm.expect(data.priority).to.eql("MEDIUM");
+          pm.expect(data.overdue).to.eql(false);
+          pm.collectionVariables.set("taskId3", data.id);
+      });
+    language: text/javascript
+order: 3000

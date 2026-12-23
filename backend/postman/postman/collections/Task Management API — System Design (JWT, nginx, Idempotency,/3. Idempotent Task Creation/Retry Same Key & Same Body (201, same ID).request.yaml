@@ -1,0 +1,23 @@
+$kind: http-request
+url: "{{baseUrl}}/api/tasks"
+method: POST
+headers:
+  Authorization: Bearer {{aliceToken}}
+  Idempotency-Key: "{{idempotencyKey}}"
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "title": "{{idempotentTitle}}",
+      "description": "Same key returns same task",
+      "userId": 1
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Status is 201', () => pm.response.to.have.status(201));
+      const expectedId = Number(pm.collectionVariables.get('createdTaskId'));
+      pm.test('Same task id returned (no duplicate)', () => pm.expect(pm.response.json().id).to.eql(expectedId));
+    language: text/javascript
+order: 2000

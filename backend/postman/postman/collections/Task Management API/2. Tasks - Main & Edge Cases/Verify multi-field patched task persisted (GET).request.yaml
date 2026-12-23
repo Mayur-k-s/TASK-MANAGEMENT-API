@@ -1,0 +1,19 @@
+$kind: http-request
+description: Confirms multi-field PATCH changes were saved.
+url: "{{baseUrl}}/api/tasks/{{taskId}}"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 200 (ok)", function () { pm.response.to.have.status(200); });
+      pm.test("All multi-field PATCH updates persisted", function () {
+          const data = pm.response.json();
+          pm.expect(data.title).to.eql("Multi-Patched Task");
+          pm.expect(data.description).to.eql("Updated via PATCH");
+          pm.expect(data.status).to.eql("DONE");
+          pm.expect(data.priority).to.eql("HIGH");
+          pm.expect(data.dueDate).to.eql(pm.collectionVariables.get("futureDate"));
+          pm.expect(data.overdue).to.eql(false);
+      });
+    language: text/javascript
+order: 24000

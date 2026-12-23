@@ -41,15 +41,20 @@ jobs:
           '
           }
 
-          NEW=$(read_version < pom.xml) || {
+          NEW=$(read_version < backend/pom.xml) || {
             echo "::error::Could not read project <version> from PR pom.xml"
             exit 1
           }
 
-          BASE_POM=$(git show "origin/${BASE_REF}:pom.xml") || {
-            echo "::error::Could not read pom.xml from origin/${BASE_REF}"
+          if git cat-file -e "origin/${BASE_REF}:backend/pom.xml" 2>/dev/null; then
+            BASE_POM=$(git show "origin/${BASE_REF}:backend/pom.xml")
+          elif git cat-file -e "origin/${BASE_REF}:pom.xml" 2>/dev/null; then
+            # Supports the one-time move from the repository root into backend/.
+            BASE_POM=$(git show "origin/${BASE_REF}:pom.xml")
+          else
+            echo "::error::Could not read backend/pom.xml from origin/${BASE_REF}"
             exit 1
-          }
+          fi
 
           OLD=$(printf '%s' "$BASE_POM" | read_version) || {
             echo "::error::Could not read project <version> from origin/${BASE_REF}:pom.xml"

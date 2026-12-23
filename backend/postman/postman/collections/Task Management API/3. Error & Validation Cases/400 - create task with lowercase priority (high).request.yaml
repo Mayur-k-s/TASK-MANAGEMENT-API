@@ -1,0 +1,28 @@
+$kind: http-request
+url: "{{baseUrl}}/api/tasks"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "Lowercase priority",
+      "priority": "high",
+      "userId": {{userIdFallback}}
+    }
+scripts:
+  - type: beforeRequest
+    code: pm.collectionVariables.set("userIdFallback", pm.collectionVariables.get("userId") || "1");
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 400", function () { pm.response.to.have.status(400); });
+      pm.test("Message lists valid priorities", function () {
+          const msg = pm.response.json().message;
+          pm.expect(msg).to.include("LOW");
+          pm.expect(msg).to.include("MEDIUM");
+          pm.expect(msg).to.include("HIGH");
+      });
+    language: text/javascript
+order: 25000

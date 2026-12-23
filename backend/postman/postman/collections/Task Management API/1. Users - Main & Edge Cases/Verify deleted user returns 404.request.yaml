@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{baseUrl}}/api/users/{{boundaryUserId}}"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 404 (not found)", function () { pm.response.to.have.status(404); });
+      pm.test("Error message mentions User not found", function () {
+          const data = pm.response.json();
+          pm.expect(data.status).to.eql(404);
+          pm.expect(data.message).to.include("not found");
+      });
+    language: text/javascript
+order: 16000

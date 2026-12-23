@@ -1,0 +1,24 @@
+$kind: http-request
+url: "{{baseUrl}}/api/tasks?status=IN_PROGRESS&userId={{userId}}"
+method: GET
+queryParams:
+  status: IN_PROGRESS
+  userId: "{{userId}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 200 (ok)", function () { pm.response.to.have.status(200); });
+      pm.test("Every task matches both status=IN_PROGRESS and userId", function () {
+          const uid = Number(pm.collectionVariables.get("userId"));
+          const arr = pm.response.json();
+          pm.expect(arr).to.be.an("array").that.is.not.empty;
+          arr.forEach(t => {
+              pm.expect(t.status).to.eql("IN_PROGRESS");
+              pm.expect(t.userId).to.eql(uid);
+          });
+          const ids = arr.map(t => t.id);
+          pm.expect(ids).to.include(Number(pm.collectionVariables.get("taskId2")));
+          pm.expect(ids).to.not.include(Number(pm.collectionVariables.get("taskId")));
+      });
+    language: text/javascript
+order: 11000

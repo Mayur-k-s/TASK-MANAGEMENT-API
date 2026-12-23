@@ -1,0 +1,25 @@
+$kind: http-request
+url: "{{baseUrl}}/api/tasks/{{taskIdFallback}}"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "{{longTaskTitle}}"
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      pm.collectionVariables.set("taskIdFallback", pm.collectionVariables.get("taskId") || "1");
+      pm.collectionVariables.set("longTaskTitle", "T".repeat(101));
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 400", function () { pm.response.to.have.status(400); });
+      pm.test("Title max length error returned", function () {
+          pm.expect(pm.response.json().errors.title).to.include("title must be at most 100 characters");
+      });
+    language: text/javascript
+order: 31000

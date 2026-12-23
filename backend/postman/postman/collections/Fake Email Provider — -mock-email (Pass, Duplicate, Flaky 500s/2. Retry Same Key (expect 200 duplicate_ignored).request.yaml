@@ -1,0 +1,21 @@
+$kind: http-request
+url: "{{baseUrl}}/mock/email"
+method: POST
+headers:
+  Content-Type: application/json
+  Idempotency-Key: "{{mockKey}}"
+body:
+  type: text
+  content: |-
+    {
+      "to": "alice@example.com",
+      "subject": "Retry email",
+      "body": "Same Idempotency-Key must be ignored"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Status is 200', () => pm.response.to.have.status(200));
+      pm.test('Duplicate was ignored', () => pm.expect(pm.response.json().status).to.eql('duplicate_ignored'));
+    language: text/javascript
+order: 2000

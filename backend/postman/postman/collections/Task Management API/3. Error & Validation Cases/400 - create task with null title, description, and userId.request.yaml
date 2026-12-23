@@ -1,0 +1,25 @@
+$kind: http-request
+url: "{{baseUrl}}/api/tasks"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": null,
+      "description": null,
+      "userId": null
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 400", function () { pm.response.to.have.status(400); });
+      pm.test("Title and userId reported; optional description not reported", function () {
+          const e = pm.response.json().errors;
+          pm.expect(e).to.have.property("title");
+          pm.expect(e).to.have.property("userId");
+          pm.expect(e).to.not.have.property("description");
+      });
+    language: text/javascript
+order: 17000

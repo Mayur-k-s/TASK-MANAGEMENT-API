@@ -1,0 +1,24 @@
+$kind: http-request
+url: "{{baseUrl}}/api/tasks"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 200 (ok)", function () { pm.response.to.have.status(200); });
+      pm.test("Response is an array containing all created tasks with new fields", function () {
+          const arr = pm.response.json();
+          pm.expect(arr).to.be.an("array").that.is.not.empty;
+          arr.forEach(t => {
+              pm.expect(t).to.have.all.keys("id", "title", "description", "status", "userId", "dueDate", "priority", "overdue");
+              pm.expect(["TODO", "IN_PROGRESS", "DONE"]).to.include(t.status);
+              pm.expect(["LOW", "MEDIUM", "HIGH"]).to.include(t.priority);
+              pm.expect(t.overdue).to.be.a("boolean");
+          });
+          const ids = arr.map(t => t.id);
+          pm.expect(ids).to.include(Number(pm.collectionVariables.get("taskId")));
+          pm.expect(ids).to.include(Number(pm.collectionVariables.get("taskId2")));
+          pm.expect(ids).to.include(Number(pm.collectionVariables.get("taskId3")));
+          pm.expect(ids).to.include(Number(pm.collectionVariables.get("taskId4")));
+      });
+    language: text/javascript
+order: 5000

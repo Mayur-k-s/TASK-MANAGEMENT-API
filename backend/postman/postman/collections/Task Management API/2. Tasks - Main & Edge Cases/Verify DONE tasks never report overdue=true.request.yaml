@@ -1,0 +1,20 @@
+$kind: http-request
+description: Ensures no task with status DONE ever returns overdue=true.
+url: "{{baseUrl}}/api/tasks?status=DONE"
+method: GET
+queryParams:
+  status: DONE
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 200 (ok)", function () { pm.response.to.have.status(200); });
+      pm.test("Every DONE task reports overdue=false", function () {
+          const arr = pm.response.json();
+          pm.expect(arr).to.be.an("array").that.is.not.empty;
+          arr.forEach(t => {
+              pm.expect(t.status).to.eql("DONE");
+              pm.expect(t.overdue).to.eql(false);
+          });
+      });
+    language: text/javascript
+order: 31000

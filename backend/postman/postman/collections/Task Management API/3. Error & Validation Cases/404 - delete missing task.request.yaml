@@ -1,0 +1,12 @@
+$kind: http-request
+url: "{{baseUrl}}/api/tasks/999998"
+method: DELETE
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 404", function () { pm.response.to.have.status(404); });
+      pm.test("Message mentions Task 999998 not found", function () {
+          pm.expect(pm.response.json().message).to.eql("Task 999998 not found");
+      });
+    language: text/javascript
+order: 59000

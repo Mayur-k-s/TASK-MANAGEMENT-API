@@ -1,0 +1,14 @@
+$kind: http-request
+description: Confirms owner-only PATCH was saved.
+url: "{{baseUrl}}/api/tasks/{{taskId}}"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 200 (ok)", function () { pm.response.to.have.status(200); });
+      pm.test("Persisted owner is userId2", function () {
+          const data = pm.response.json();
+          pm.expect(data.userId).to.eql(Number(pm.collectionVariables.get("userId2")));
+      });
+    language: text/javascript
+order: 22000

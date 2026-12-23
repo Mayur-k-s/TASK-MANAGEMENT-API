@@ -1,0 +1,29 @@
+$kind: http-request
+description: PATCH updates only email while leaving name unchanged.
+url: "{{baseUrl}}/api/users/{{userId}}"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "{{userEmailPatched}}"
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      const suffix = Date.now() + "_" + Math.floor(1000 + Math.random() * 9000);
+      pm.collectionVariables.set("userEmailPatched", "patched" + suffix + "@example.com");
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 200 (ok)", function () { pm.response.to.have.status(200); });
+      pm.test("Email patched and name unchanged", function () {
+          const data = pm.response.json();
+          pm.expect(data.name).to.eql("Mayur Patched");
+          pm.expect(data.email).to.eql(pm.collectionVariables.get("userEmailPatched"));
+          pm.collectionVariables.set("userEmail", data.email);
+      });
+    language: text/javascript
+order: 10000

@@ -1,0 +1,36 @@
+$kind: http-request
+name: "Create user (boundary: 100-char name & 254-char email)"
+description: "Tests exact maximum allowed lengths: name=100, email=254."
+url: "{{baseUrl}}/api/users"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "{{maxUserName}}",
+      "email": "{{maxUserEmail}}"
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      const name100 = "A".repeat(100);
+      const local = ("u" + Date.now() + "r" + Math.floor(1000 + Math.random() * 9000)).padEnd(40, "a").slice(0, 40);
+      const domain = "b".repeat(60) + "." + "c".repeat(60) + "." + "d".repeat(60) + "." + "e".repeat(26) + ".com";
+      const email254 = local + "@" + domain;
+      pm.collectionVariables.set("maxUserName", name100);
+      pm.collectionVariables.set("maxUserEmail", email254);
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 201 (created)", function () { pm.response.to.have.status(201); });
+      pm.test("Boundary lengths accepted", function () {
+          const data = pm.response.json();
+          pm.expect(data.id).to.be.a("number");
+          pm.expect(data.name.length).to.eql(100);
+          pm.expect(data.email.length).to.eql(254);
+          pm.collectionVariables.set("boundaryUserId", data.id);
+      });
+    language: text/javascript
+order: 3000
