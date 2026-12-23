@@ -1,0 +1,672 @@
+{
+  "info": {
+    "name": "Task Management API \u2014 System Design (JWT, nginx, Idempotency, Cursor, Outbox)",
+    "description": "Complete Day 1 & Day 2 verification collection.\n\nRun all folders in order via Collection Runner (Delay: 300ms so nginx 5r/s rate limit does not trigger).\nAll requests use http://localhost:8080 (nginx gateway).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "appUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "aliceToken",
+      "value": ""
+    },
+    {
+      "key": "bobToken",
+      "value": ""
+    },
+    {
+      "key": "aliceTaskId",
+      "value": "1"
+    },
+    {
+      "key": "idempotencyKey",
+      "value": ""
+    },
+    {
+      "key": "idempotentTitle",
+      "value": ""
+    },
+    {
+      "key": "createdTaskId",
+      "value": ""
+    },
+    {
+      "key": "nextCursor",
+      "value": ""
+    },
+    {
+      "key": "jobId",
+      "value": "1"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Health & Auth",
+      "item": [
+        {
+          "name": "Actuator Health (no token -> 200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Health is UP', () => pm.expect(pm.response.json().status).to.eql('UP'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{appUrl}}/actuator/health"
+          }
+        },
+        {
+          "name": "Login User A \u2014 Alice (saves aliceToken)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Has RS256 accessToken', () => pm.expect(body.accessToken).to.be.a('string').and.not.empty);",
+                  "pm.collectionVariables.set('aliceToken', body.accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"alice@example.com\",\n  \"password\": \"password123\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "Login User B \u2014 Bob (saves bobToken)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Has RS256 accessToken', () => pm.expect(body.accessToken).to.be.a('string').and.not.empty);",
+                  "pm.collectionVariables.set('bobToken', body.accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"bob@example.com\",\n  \"password\": \"password123\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "Missing Token -> 401 JSON",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Returns JSON message', () => pm.expect(pm.response.json().message).to.be.a('string'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/tasks"
+          }
+        },
+        {
+          "name": "Invalid Token -> 401 JSON",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Returns JSON message', () => pm.expect(pm.response.json().message).to.be.a('string'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer invalid.jwt.token"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tasks"
+          }
+        },
+        {
+          "name": "Expired Token -> 401 JSON",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Returns JSON message', () => pm.expect(pm.response.json().message).to.be.a('string'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJ0YXNrLW1hbmFnZW1lbnQtYXBpIiwic3ViIjoiMSIsImlhdCI6MTc5ODAwNzQ1MCwiZXhwIjoxNzk4MDA4MzUwfQ.Rd6fvDcw1ERfXOeqR-oOtIflmZiQ0X7hnmzr-9rI0l9k8vCfkEOoOGMTf4aKWGF8nlcgI4OPNsBgtfVNGvBJN0PznsQRZ8wjQsD_dVU5ZbkT4U14oMZ5PE1SzVahTTF_gGTb8RKv8jB-opiWwle32fsz9ZHN-09u1Zbf4ybO2TWZE2oVyIp_KGcyRfaEdMlfUvweFVQZpuCAlGtwOor3Q1w2sERYUAAlG_hLo9bP-o4FE8wGqNMVf_UWL27GZPLEqBFe_WMaIzZz9CY-3eOmWIy4MMwFzaj5dobOzLWYpq0sShq4SXejQZc4XPgk-B2eHBZjCSiUzzXb6uksly8zqw"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tasks/1"
+          }
+        },
+        {
+          "name": "Wrong Issuer Token -> 401 JSON",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Returns JSON message', () => pm.expect(pm.response.json().message).to.be.a('string'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJ3cm9uZy1pc3N1ZXIiLCJzdWIiOiIxIiwiaWF0IjoxNzk4MDA4NjUwLCJleHAiOjIxMTMzNjg2NTB9.nXzjx7ug0Q3Q4qyNoGHkDYbdUyzVKuESk5r6yGsmqxSrGJA40JXt8pqGZTCjtc1T4KMRCKNLQkPdljQGO7LEbg12zWRSBWkNWRee0odRA6PGFrh2VKnwUbKcQfx_1A1hjzzwEvYvHKRycOtTX1XvE2hJTOIEYqx6Dt69Rc_YTInsuZRITFmfCZZeAXjiiLDVY0yGn9mPxnxXNYb_4XI034Py--GLcVfJkV7emMkgXbGwVKQ_bsDtvUS3eCiRDEqS6YGeXux83Ht1bgQGMqywvoUAEG5uBRCcOMssEOfcH8psAMGx8TZWiHLq16g6c7tPuH1-lhshLFNcjUxo8-GvSQ"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tasks/1"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Tasks, Ownership & Cursor Paging",
+      "item": [
+        {
+          "name": "GET /api/tasks/1 (Alice token -> 200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Returns task id 1', () => pm.expect(pm.response.json().id).to.eql(1));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{aliceToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tasks/{{aliceTaskId}}"
+          }
+        },
+        {
+          "name": "List Tasks \u2014 Page 1 (limit=2, saves nextCursor)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Has items array', () => pm.expect(body.items).to.be.an('array'));",
+                  "pm.collectionVariables.set('nextCursor', body.nextCursor || '');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{aliceToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tasks?limit=2"
+          }
+        },
+        {
+          "name": "List Tasks \u2014 Page 2 (with after cursor)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Has items array', () => pm.expect(pm.response.json().items).to.be.an('array'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{aliceToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tasks?limit=2&after={{nextCursor}}"
+          }
+        },
+        {
+          "name": "List Tasks \u2014 Status Filter + Cursor",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Has items array', () => pm.expect(pm.response.json().items).to.be.an('array'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{aliceToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tasks?status=TODO&limit=2"
+          }
+        },
+        {
+          "name": "Bob DELETE Alice's Task -> 403 Forbidden",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 403 Forbidden', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{bobToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tasks/{{aliceTaskId}}"
+          }
+        },
+        {
+          "name": "Bob PATCH Alice's Task -> 403 Forbidden",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 403 Forbidden', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{bobToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"status\": \"DONE\" }"
+            },
+            "url": "{{baseUrl}}/api/tasks/{{aliceTaskId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Idempotent Task Creation",
+      "item": [
+        {
+          "name": "Create Task with Idempotency-Key (201)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('idempotencyKey', pm.variables.replaceIn('{{$guid}}'));",
+                  "pm.collectionVariables.set('idempotentTitle', 'Postman Idempotent ' + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('createdTaskId', String(pm.response.json().id));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{aliceToken}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"{{idempotentTitle}}\",\n  \"description\": \"Same key returns same task\",\n  \"userId\": 1\n}"
+            },
+            "url": "{{baseUrl}}/api/tasks"
+          }
+        },
+        {
+          "name": "Retry Same Key & Same Body (201, same ID)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "const expectedId = Number(pm.collectionVariables.get('createdTaskId'));",
+                  "pm.test('Same task id returned (no duplicate)', () => pm.expect(pm.response.json().id).to.eql(expectedId));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{aliceToken}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"{{idempotentTitle}}\",\n  \"description\": \"Same key returns same task\",\n  \"userId\": 1\n}"
+            },
+            "url": "{{baseUrl}}/api/tasks"
+          }
+        },
+        {
+          "name": "Retry Same Key & Different Body (422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{aliceToken}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Changed Title\",\n  \"description\": \"Should fail with 422\",\n  \"userId\": 1\n}"
+            },
+            "url": "{{baseUrl}}/api/tasks"
+          }
+        },
+        {
+          "name": "Duplicate Active Title with New Key (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 409 Conflict', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{aliceToken}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"{{idempotentTitle}}\",\n  \"description\": \"Same active title with new key\",\n  \"userId\": 1\n}"
+            },
+            "url": "{{baseUrl}}/api/tasks"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Outbox Jobs & Mock Email Provider",
+      "item": [
+        {
+          "name": "List All Email Jobs",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const jobs = pm.response.json();",
+                  "pm.test('Returns array', () => pm.expect(jobs).to.be.an('array'));",
+                  "if (jobs.length > 0) pm.collectionVariables.set('jobId', String(jobs[0].id));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{aliceToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/jobs"
+          }
+        },
+        {
+          "name": "List DEAD Email Jobs",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Returns array', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{aliceToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/jobs?status=DEAD"
+          }
+        },
+        {
+          "name": "Retry Email Job",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Job reset to PENDING', () => pm.expect(pm.response.json().status).to.eql('PENDING'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{aliceToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/jobs/{{jobId}}/retry"
+          }
+        },
+        {
+          "name": "Mock Email Provider Direct (open, no token)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "manual-mock-key-{{$timestamp}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"to\": \"alice@example.com\",\n  \"subject\": \"Test\",\n  \"body\": \"Hello from mock\"\n}"
+            },
+            "url": "{{appUrl}}/mock/email"
+          }
+        }
+      ]
+    }
+  ]
+}

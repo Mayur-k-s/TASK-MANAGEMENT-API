@@ -1,0 +1,20 @@
+$kind: http-request
+url: "{{baseUrl}}/api/tasks/{{taskId}}"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 200 (ok)", function () { pm.response.to.have.status(200); });
+      pm.test("Returns exact task details", function () {
+          const data = pm.response.json();
+          pm.expect(data.id).to.eql(Number(pm.collectionVariables.get("taskId")));
+          pm.expect(data.title).to.eql("Write README");
+          pm.expect(data.description).to.be.null;
+          pm.expect(data.status).to.eql("TODO");
+          pm.expect(data.userId).to.eql(Number(pm.collectionVariables.get("userId")));
+          pm.expect(data.dueDate).to.be.null;
+          pm.expect(data.priority).to.eql("MEDIUM");
+          pm.expect(data.overdue).to.eql(false);
+      });
+    language: text/javascript
+order: 14000

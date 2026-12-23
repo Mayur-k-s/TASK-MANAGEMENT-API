@@ -68,10 +68,10 @@ A Spring Boot REST API and built-in web console for managing users and tasks in 
   - Dynamic enum error messages using `@EnumLabel` + `isEnum()`, plus explicit date format hints (`yyyy-MM-dd`).
 - **Health Check & Built-in Web Frontend:**
   - `GET /health` executes `Connection.isValid(2)` against the active JDBC `DataSource` (`200 UP` vs `503 DOWN`).
-  - Static frontend served at `/` ([index.html](src/main/resources/static/index.html)) to manage users/tasks, test `PUT`/`PATCH`/`{}`, filter/sort tasks, check `/health`, and view live JSON responses.
+  - Static frontend served at `/` ([index.html](backend/src/main/resources/static/index.html)) to manage users/tasks, test `PUT`/`PATCH`/`{}`, filter/sort tasks, check `/health`, and view live JSON responses.
 - **API Docs & Collection:**
   - SpringDoc OpenAPI 3.1 + Swagger UI (`/swagger-ui.html`, `/v3/api-docs`), configurable via `SPRINGDOC_ENABLED`.
-  - Ready-to-run Postman collection ([Task-Management-API.postman_collection.json](postman/Task-Management-API.postman_collection.json)) with `140` requests across 4 folders.
+  - Ready-to-run Postman collection ([Task-Management-API.postman_collection.json](backend/postman/Task-Management-API.postman_collection.json)) with `140` requests across 4 folders.
 
 ### Explicitly Not Implemented
 
@@ -99,12 +99,12 @@ A Spring Boot REST API and built-in web console for managing users and tasks in 
 | **H2 Database** | `2.4.240` | In-memory database in `MODE=MySQL` for fast, self-contained Maven/CI tests (`test` scope) |
 | **SpringDoc OpenAPI** | `3.2.1` | Generates OpenAPI 3.1 specs (`/v3/api-docs`) and serves interactive Swagger UI (`/swagger-ui.html`) |
 | **Lombok** | *Not implemented* | Intentionally omitted; uses Java `record` DTOs and explicit entity constructors/accessors |
-| **Maven & Wrapper** | Maven `3.9.12` / Wrapper `3.3.4` | Dependency management, build lifecycle, and `./mvnw` local/Docker parity |
+| **Maven & Wrapper** | Maven `3.9.12` / Wrapper `3.3.4` | Dependency management, build lifecycle, and `cd backend && ./mvnw` local/Docker parity |
 | **JUnit Jupiter** | `6.0.3` | Unit, slice, and integration tests using `@Tag`, `@Nested`, `@ParameterizedTest` |
 | **Mockito** | `5.23.0` | Isolated unit-test mocking with `-javaagent` configured in `maven-surefire-plugin` |
 | **JaCoCo** | `0.8.16` | Measures line/branch coverage and enforces `100%` `LINE` and `BRANCH` minimum during `verify` |
 | **Docker & Compose** | Multi-stage `Dockerfile` / Compose | Containerizes API, `mysql:8.4`, and Prisma Studio (`node:22-bookworm-slim`) |
-| **Prisma Studio** | CLI `6.19.3` (Node `22`) | Visual database table/row inspector configured in [prisma/schema.prisma](prisma/schema.prisma) and [Dockerfile.studio](Dockerfile.studio) |
+| **Prisma Studio** | CLI `6.19.3` (Node `22`) | Visual database table/row inspector configured in [backend/prisma/schema.prisma](backend/prisma/schema.prisma) and [Dockerfile.studio](backend/Dockerfile.studio) |
 | **GitHub Actions & SonarCloud** | 5 workflows / `sonar-maven-plugin` `5.1.0.4751` | Enforces commit/PR/version rules, 100% test coverage, and SonarCloud static quality gate |
 | **Render** | Web Service (`render.yaml`) | Hosts the Dockerized Spring Boot API with `/health` monitoring and auto-deploy on `main` |
 | **Postman** | Collection v2.1 (`140` requests) | End-to-end API regression suite covering happy paths, edge cases, errors, and cleanup |
@@ -125,7 +125,7 @@ flowchart LR
     COMPOSEAPI -->|"Internal Docker Network (db:3306)"| COMPOSEDB["Compose db container (mysql:8.4 / host 3307)"]
     STUDIO["Prisma Studio (localhost:5555)"] -->|"MySQL Inspection (db:3306)"| COMPOSEDB
 
-    TESTS["Maven Tests (./mvnw clean verify)"] -->|"application-test.properties"| H2["In-Memory H2 (MODE=MySQL)"]
+    TESTS["Maven Tests (cd backend && ./mvnw clean verify)"] -->|"application-test.properties"| H2["In-Memory H2 (MODE=MySQL)"]
 ```
 
 ### 2. Layered Architecture
@@ -224,7 +224,7 @@ flowchart LR
     DEV["Developer Push / PR"] --> PR{"Pull Request Workflows"}
     PR --> CC["commit-check.yml: Conventional commit regex"]
     PR --> PT["pr-title-check.yml: Conventional PR title"]
-    PR --> VC["version-check.yml: pom.xml > origin/main"]
+    PR --> VC["version-check.yml: backend/pom.xml > origin/main"]
     PR --> COV["coverage.yml: mvn -B verify (100% JaCoCo) + artifact"]
     PR --> SQ["sonarqube.yml: mvn verify + SonarCloud Quality Gate"]
 
@@ -259,62 +259,22 @@ flowchart TB
 
 ```text
 task-management-api/
-├── .github/workflows/
-│   ├── commit-check.yml                  # Validates conventional commit messages on PRs
-│   ├── pr-title-check.yml                # Validates PR title follows type(scope): message
-│   ├── version-check.yml                 # Enforces pom.xml version bump on PRs to main
-│   ├── coverage.yml                      # Runs mvn -B verify, JaCoCo 100% gate, and uploads report artifact
-│   └── sonarqube.yml                     # Runs Maven SonarCloud scan & waits for Quality Gate
-├── docs/
-│   ├── design-patterns.md                # Documents verified architectural & design patterns
-│   └── solid-audit.md                    # Point-in-time SOLID principles audit report
-├── postman/
-│   └── Task-Management-API.postman_collection.json   # 140-request regression & edge-case collection
-├── prisma/
-│   └── schema.prisma                     # Mirrors Hibernate MySQL tables for Prisma Studio viewing
-├── src/
-│   ├── main/
-│   │   ├── java/com/taskmanager/
-│   │   │   ├── TaskManagerApplication.java           # Spring Boot entry point & @Bean Clock wiring
-│   │   │   ├── config/WebCorsConfig.java             # Externalized CORS mapping for /api/**
-│   │   │   ├── controller/                           # HealthController, UserController, TaskController
-│   │   │   ├── dto/request/                          # Validated request records & sealed PatchRequest
-│   │   │   ├── dto/response/                         # UserResponse, TaskResponse records
-│   │   │   ├── exception/
-│   │   │   │   ├── GlobalExceptionHandler.java       # Unified JSON error mapping (@RestControllerAdvice)
-│   │   │   │   └── unchecked/                        # ApiException base & 400/404/409 subclasses
-│   │   │   ├── mapper/                               # UserMapper, TaskMapper (DTO <-> Entity)
-│   │   │   ├── model/                                # User, Task (@Entity), TaskStatus, TaskPriority, TaskSort, @EnumLabel
-│   │   │   ├── repository/                           # UserRepository, TaskRepository (+ Custom/Impl), TaskOwnershipQuery, TaskSpecifications, Sort Strategies
-│   │   │   └── service/                              # UserService, TaskService, UserLookup, TaskDueDateValidator, DatabaseHealthService
-│   │   └── resources/
-│   │       ├── application.properties                # Base config (local MySQL defaults, HikariCP, logging)
-│   │       ├── application-prod.properties           # Production profile (0.0.0.0:$PORT, stdout, error hiding, Swagger toggle)
-│   │       └── static/index.html                     # Built-in Web Frontend UI served at GET /
-│   └── test/
-│       ├── java/com/taskmanager/
-│       │   ├── config/                               # WebCorsConfigTest (unit)
-│       │   ├── controller/                           # @WebMvcTest controller slices (Health, User, Task)
-│       │   ├── dto/request/                          # PatchRequestTest (unit)
-│       │   ├── exception/                            # GlobalExceptionHandlerTest (unit)
-│       │   ├── integration/                          # TaskManagementIntegrationTest (@SpringBootTest end-to-end)
-│       │   ├── mapper/                               # TaskMapperTest, UserMapperTest (unit)
-│       │   ├── model/                                # TaskTest, TaskSortTest (unit)
-│       │   ├── repository/                           # @DataJpaTest slices + TaskRepositoryImplTest
-│       │   ├── service/                              # Service, Lookup, DueDateValidator, DatabaseHealth unit tests
-│       │   └── testsupport/TestFixtures.java         # Shared test builders, JSON helpers, and FIXED_CLOCK
-│       └── resources/application-test.properties     # H2 in-memory MySQL-mode configuration
-├── .dockerignore                             # Excludes local files, docs, secrets, and Compose files from API image
-├── .env.example                              # Template of environment variables (copy to .env locally)
-├── .gitignore                                # Ignores target/, .env, logs/, IDE folders, node_modules/
-├── Dockerfile                                # Multi-stage Java 21 Maven build + Alpine JRE runtime
-├── Dockerfile.studio                         # Node 22 Bookworm image running Prisma Studio on port 5555
-├── Dockerfile.studio.dockerignore            # Keeps Prisma Studio Docker build context strictly to prisma/schema.prisma
-├── docker-compose.yml                        # Single-command local stack: db (mysql:8.4) + api + prisma-studio
-├── MASTER_GUIDE.md                           # Early milestone learning & architecture reference guide
-├── mvnw / mvnw.cmd / .mvn/                   # Maven Wrapper scripts & configuration (Maven 3.9.12)
-├── pom.xml                                   # Maven project definition, Java 21, Spring Boot 4.1.2, JaCoCo 100% gate
-└── render.yaml                               # Render Infrastructure Blueprint (Docker Web Service + /health check)
+├── backend/
+│   ├── .mvn/                         # Maven Wrapper configuration
+│   ├── src/main/                     # Spring Boot application and built-in web UI
+│   ├── src/test/                     # Unit, MVC slice, repository, and integration tests
+│   ├── postman/                      # API regression collection
+│   ├── prisma/                       # Prisma Studio schema
+│   ├── .dockerignore / .env.example
+│   ├── Dockerfile / Dockerfile.studio / docker-compose.yml
+│   ├── mvnw / mvnw.cmd
+│   └── pom.xml
+├── .github/workflows/                # CI checks; Maven jobs run from backend/
+├── docs/                             # Architecture and SOLID audit notes
+├── task-tide/                        # Separate frontend repository
+├── .gitignore
+├── MASTER_GUIDE.md
+└── render.yaml                       # Render blueprint sets rootDir to backend/
 ```
 
 ---
@@ -324,7 +284,7 @@ task-management-api/
 Base URLs:
 - **Local / Docker Compose:** `http://localhost:8080`
 - **Production (Render):** `https://task-management-api-bza7.onrender.com`
-- **Built-in Web Frontend:** `GET /` serves [index.html](src/main/resources/static/index.html) directly.
+- **Built-in Web Frontend:** `GET /` serves [index.html](backend/src/main/resources/static/index.html) directly.
 
 ### Complete Endpoint Reference
 
@@ -511,15 +471,15 @@ Response (`200 OK`):
 
 - **Swagger UI:** `/swagger-ui.html` (e.g. `http://localhost:8080/swagger-ui.html`)
 - **OpenAPI 3.1 JSON / YAML:** `/v3/api-docs` and `/v3/api-docs.yaml`
-- **Production toggle:** Enabled locally (`default` Spring profile) and in `docker-compose.yml` (`SPRINGDOC_ENABLED=true`). Disabled by default when `SPRING_PROFILES_ACTIVE=prod` ([application-prod.properties](src/main/resources/application-prod.properties#L28-L29)); set `SPRINGDOC_ENABLED=true` in Render/Docker env vars to expose Swagger UI in `prod`.
-- **Postman Collection:** [postman/Task-Management-API.postman_collection.json](postman/Task-Management-API.postman_collection.json) contains **140 requests** across 4 ordered folders:
+- **Production toggle:** Enabled locally (`default` Spring profile) and in `backend/docker-compose.yml` (`SPRINGDOC_ENABLED=true`). Disabled by default when `SPRING_PROFILES_ACTIVE=prod` ([application-prod.properties](backend/src/main/resources/application-prod.properties#L28-L29)); set `SPRINGDOC_ENABLED=true` in Render/Docker env vars to expose Swagger UI in `prod`.
+- **Postman Collection:** [backend/postman/Task-Management-API.postman_collection.json](backend/postman/Task-Management-API.postman_collection.json) contains **140 requests** across 4 ordered folders:
   1. `1. Users - Main & Edge Cases` (`16` requests)
   2. `2. Tasks - Main & Edge Cases` (`40` requests)
   3. `3. Error & Validation Cases` (`65` requests)
   4. `4. Cleanup & Verification` (`19` requests)
-  - **How to use:** In Postman, click **Import** -> select [Task-Management-API.postman_collection.json](postman/Task-Management-API.postman_collection.json) -> set collection variable `baseUrl` (`http://localhost:8080` or `https://task-management-api-bza7.onrender.com`) -> run the whole collection in order via **Collection Runner**, or run headless with Newman:
+  - **How to use:** In Postman, click **Import** -> select [Task-Management-API.postman_collection.json](backend/postman/Task-Management-API.postman_collection.json) -> set collection variable `baseUrl` (`http://localhost:8080` or `https://task-management-api-bza7.onrender.com`) -> run the whole collection in order via **Collection Runner**, or run headless with Newman:
     ```bash
-    npx --yes newman run postman/Task-Management-API.postman_collection.json \
+    npx --yes newman run backend/postman/Task-Management-API.postman_collection.json \
       --env-var "baseUrl=http://localhost:8080" \
       --delay-request 100
     ```
@@ -561,32 +521,32 @@ MySQL 8.x/8.4 provides ACID transactions, strict `FOREIGN KEY` constraints (`tas
 
 ### Local vs. Cloud vs. Test Connection Configuration
 
-- **Local Maven ([application.properties](src/main/resources/application.properties#L11-L19)):**
+- **Local Maven ([application.properties](backend/src/main/resources/application.properties#L11-L19)):**
   - `spring.datasource.url=${DB_URL:jdbc:mysql://localhost:3306/${DB_NAME:taskdb}}`
   - `spring.datasource.username=${DB_USERNAME:taskuser}`
   - `spring.datasource.password=${DB_PASSWORD}` *(required; no default)*
   - HikariCP `maximum-pool-size=${DB_POOL_SIZE:10}`, `open-in-view=false`, `ddl-auto=${JPA_DDL_AUTO:update}`, `show-sql=true`.
-- **Cloud / Production ([application-prod.properties](src/main/resources/application-prod.properties#L15-L26)):**
+- **Cloud / Production ([application-prod.properties](backend/src/main/resources/application-prod.properties#L15-L26)):**
   - Set `DB_URL` explicitly with TLS: e.g. `jdbc:mysql://<host>:18820/defaultdb?sslMode=REQUIRED&serverTimezone=UTC`.
   - Tunes HikariCP for smaller free-tier DBs (`maximum-pool-size=5`, `minimum-idle=1`, `keepalive-time=60000`, `connection-timeout=20000`, `initialization-fail-timeout=15000`), sets `show-sql=false`, and logs to stdout.
 - **Docker Compose (`docker-compose.yml`):**
   - Uses `jdbc:mysql://db:3306/taskdb?allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=UTC` over Compose's private bridge network, mapped to host port `3307` (`DB_HOST_PORT:-3307`).
-- **Tests ([application-test.properties](src/test/resources/application-test.properties)):**
+- **Tests ([application-test.properties](backend/src/test/resources/application-test.properties)):**
   - Runs in-memory H2 in MySQL compatibility mode (`jdbc:h2:mem:taskdb;MODE=MySQL;DB_CLOSE_DELAY=-1`, `ddl-auto=create-drop`).
 
 ### Database Viewer (Prisma Studio + MySQL Client Options)
 
 Although this backend is Spring Boot/Hibernate (not Node.js), the repository explicitly includes **Prisma Studio** purely as a visual read/browse UI:
 
-- [prisma/schema.prisma](prisma/schema.prisma) mirrors the Hibernate-managed `users` and `tasks` tables and reads `PRISMA_DATABASE_URL` *(Hibernate still owns table creation/updates)*.
-- **Via Docker Compose (automatic):** Starts `prisma-studio` ([Dockerfile.studio](Dockerfile.studio)) at `http://localhost:5555` once `api` is healthy.
+- [backend/prisma/schema.prisma](backend/prisma/schema.prisma) mirrors the Hibernate-managed `users` and `tasks` tables and reads `PRISMA_DATABASE_URL` *(Hibernate still owns table creation/updates)*.
+- **Via Docker Compose (automatic):** Starts `prisma-studio` ([Dockerfile.studio](backend/Dockerfile.studio)) at `http://localhost:5555` once `api` is healthy.
 - **Via CLI against local or Aiven MySQL:** Set `PRISMA_DATABASE_URL` in `.env` (`sslaccept=accept_invalid_certs` for Aiven TLS) and run:
   ```bash
   npx --yes prisma@6 studio
   ```
 - **Alternative SQL Clients:** You can also inspect the MySQL database via **MySQL Workbench** (host `127.0.0.1`, port `3306` local or `3307` Docker Compose, schema `taskdb`) or Docker CLI:
   ```bash
-  docker compose exec db mysql --default-character-set=utf8mb4 -utaskuser -ptaskpass taskdb -e "SHOW TABLES; SELECT * FROM users; SELECT * FROM tasks;"
+  docker compose --env-file backend/.env -f backend/docker-compose.yml exec db mysql --default-character-set=utf8mb4 -utaskuser -ptaskpass taskdb -e "SHOW TABLES; SELECT * FROM users; SELECT * FROM tasks;"
   ```
 
 ---
@@ -597,29 +557,29 @@ Although this backend is Spring Boot/Hibernate (not Node.js), the repository exp
 
 | Principle | Status | Real Evidence in This Codebase |
 |---|---|---|
-| **S — Single Responsibility** | Strong | Controllers ([UserController.java](src/main/java/com/taskmanager/controller/UserController.java), [TaskController.java](src/main/java/com/taskmanager/controller/TaskController.java), [HealthController.java](src/main/java/com/taskmanager/controller/HealthController.java)) only handle HTTP routing; domain checks live in [Task.java](src/main/java/com/taskmanager/model/Task.java), [TaskDueDateValidator.java](src/main/java/com/taskmanager/service/TaskDueDateValidator.java), and [UserLookup.java](src/main/java/com/taskmanager/service/UserLookup.java); entity-DTO conversion lives in [UserMapper.java](src/main/java/com/taskmanager/mapper/UserMapper.java) and [TaskMapper.java](src/main/java/com/taskmanager/mapper/TaskMapper.java). |
-| **O — Open/Closed** | Strong | New sort modes only need a `TaskSort` value + a `TaskSortStrategy` `@Component` bean ([PriorityTaskSortStrategy.java](src/main/java/com/taskmanager/repository/PriorityTaskSortStrategy.java), [DueDateTaskSortStrategy.java](src/main/java/com/taskmanager/repository/DueDateTaskSortStrategy.java)); [GlobalExceptionHandler.java](src/main/java/com/taskmanager/exception/GlobalExceptionHandler.java) handles any `ApiException` subclass, `@EnumLabel` enum, and `SCALAR_FORMAT_HINTS` entry without modifying core handlers. |
-| **L — Liskov Substitution** | Strong | [PatchRequest.java](src/main/java/com/taskmanager/dto/request/PatchRequest.java) is a `sealed interface permits PatchTaskRequest, PatchUserRequest`, guaranteeing only Java records use reflective `getRecordComponents()` safely; all `ApiException` subclasses honor `getStatus()` and `getMessage()`. |
-| **I — Interface Segregation** | Strong | Request DTOs are split by HTTP verb (`Create*`, `Update*`, `Patch*`); [UserService.java](src/main/java/com/taskmanager/service/UserService.java) depends only on narrow [TaskOwnershipQuery.java](src/main/java/com/taskmanager/repository/TaskOwnershipQuery.java) (`existsByUserId`) rather than all of `TaskRepository`; `TaskRepository` omits unused `JpaSpecificationExecutor`. |
-| **D — Dependency Inversion** | Strong | Every bean uses constructor injection (zero field/setter `@Autowired`), services depend on repository interfaces ([UserRepository.java](src/main/java/com/taskmanager/repository/UserRepository.java), [TaskRepository.java](src/main/java/com/taskmanager/repository/TaskRepository.java)), and time depends on an injectable `java.time.Clock` bean ([TaskManagerApplication.java](src/main/java/com/taskmanager/TaskManagerApplication.java#L14-L17)). |
+| **S — Single Responsibility** | Strong | Controllers ([UserController.java](backend/src/main/java/com/taskmanager/controller/UserController.java), [TaskController.java](backend/src/main/java/com/taskmanager/controller/TaskController.java), [HealthController.java](backend/src/main/java/com/taskmanager/controller/HealthController.java)) only handle HTTP routing; domain checks live in [Task.java](backend/src/main/java/com/taskmanager/model/Task.java), [TaskDueDateValidator.java](backend/src/main/java/com/taskmanager/service/TaskDueDateValidator.java), and [UserLookup.java](backend/src/main/java/com/taskmanager/service/UserLookup.java); entity-DTO conversion lives in [UserMapper.java](backend/src/main/java/com/taskmanager/mapper/UserMapper.java) and [TaskMapper.java](backend/src/main/java/com/taskmanager/mapper/TaskMapper.java). |
+| **O — Open/Closed** | Strong | New sort modes only need a `TaskSort` value + a `TaskSortStrategy` `@Component` bean ([PriorityTaskSortStrategy.java](backend/src/main/java/com/taskmanager/repository/PriorityTaskSortStrategy.java), [DueDateTaskSortStrategy.java](backend/src/main/java/com/taskmanager/repository/DueDateTaskSortStrategy.java)); [GlobalExceptionHandler.java](backend/src/main/java/com/taskmanager/exception/GlobalExceptionHandler.java) handles any `ApiException` subclass, `@EnumLabel` enum, and `SCALAR_FORMAT_HINTS` entry without modifying core handlers. |
+| **L — Liskov Substitution** | Strong | [PatchRequest.java](backend/src/main/java/com/taskmanager/dto/request/PatchRequest.java) is a `sealed interface permits PatchTaskRequest, PatchUserRequest`, guaranteeing only Java records use reflective `getRecordComponents()` safely; all `ApiException` subclasses honor `getStatus()` and `getMessage()`. |
+| **I — Interface Segregation** | Strong | Request DTOs are split by HTTP verb (`Create*`, `Update*`, `Patch*`); [UserService.java](backend/src/main/java/com/taskmanager/service/UserService.java) depends only on narrow [TaskOwnershipQuery.java](backend/src/main/java/com/taskmanager/repository/TaskOwnershipQuery.java) (`existsByUserId`) rather than all of `TaskRepository`; `TaskRepository` omits unused `JpaSpecificationExecutor`. |
+| **D — Dependency Inversion** | Strong | Every bean uses constructor injection (zero field/setter `@Autowired`), services depend on repository interfaces ([UserRepository.java](backend/src/main/java/com/taskmanager/repository/UserRepository.java), [TaskRepository.java](backend/src/main/java/com/taskmanager/repository/TaskRepository.java)), and time depends on an injectable `java.time.Clock` bean ([TaskManagerApplication.java](backend/src/main/java/com/taskmanager/TaskManagerApplication.java#L14-L17)). |
 
 ### Implemented Design Patterns
 
-- **Layered Architecture:** `Controller -> Service -> Mapper -> Repository -> MySQL` ([TaskController.java](src/main/java/com/taskmanager/controller/TaskController.java), [TaskService.java](src/main/java/com/taskmanager/service/TaskService.java), [TaskMapper.java](src/main/java/com/taskmanager/mapper/TaskMapper.java), [TaskRepository.java](src/main/java/com/taskmanager/repository/TaskRepository.java)).
-- **Repository & Custom Fragment Pattern:** [TaskRepository.java](src/main/java/com/taskmanager/repository/TaskRepository.java) combines `JpaRepository`, [TaskRepositoryCustom.java](src/main/java/com/taskmanager/repository/TaskRepositoryCustom.java) ([TaskRepositoryImpl.java](src/main/java/com/taskmanager/repository/TaskRepositoryImpl.java)), and [TaskOwnershipQuery.java](src/main/java/com/taskmanager/repository/TaskOwnershipQuery.java).
-- **Specification Pattern:** [TaskSpecifications.java](src/main/java/com/taskmanager/repository/TaskSpecifications.java) composes dynamic non-null JPA Criteria `Predicate`s (`withFilters`).
-- **Strategy Pattern:** [TaskSortStrategy.java](src/main/java/com/taskmanager/repository/TaskSortStrategy.java) with [PriorityTaskSortStrategy.java](src/main/java/com/taskmanager/repository/PriorityTaskSortStrategy.java) and [DueDateTaskSortStrategy.java](src/main/java/com/taskmanager/repository/DueDateTaskSortStrategy.java), validated for completeness via `EnumSet.allOf(TaskSort.class)` at startup in [TaskRepositoryImpl.java](src/main/java/com/taskmanager/repository/TaskRepositoryImpl.java#L39-L41).
-- **DTO + Mapper Pattern:** Request/response Java records keep JPA `@Entity` classes out of API payloads ([UserResponse.java](src/main/java/com/taskmanager/dto/response/UserResponse.java), [TaskResponse.java](src/main/java/com/taskmanager/dto/response/TaskResponse.java)).
+- **Layered Architecture:** `Controller -> Service -> Mapper -> Repository -> MySQL` ([TaskController.java](backend/src/main/java/com/taskmanager/controller/TaskController.java), [TaskService.java](backend/src/main/java/com/taskmanager/service/TaskService.java), [TaskMapper.java](backend/src/main/java/com/taskmanager/mapper/TaskMapper.java), [TaskRepository.java](backend/src/main/java/com/taskmanager/repository/TaskRepository.java)).
+- **Repository & Custom Fragment Pattern:** [TaskRepository.java](backend/src/main/java/com/taskmanager/repository/TaskRepository.java) combines `JpaRepository`, [TaskRepositoryCustom.java](backend/src/main/java/com/taskmanager/repository/TaskRepositoryCustom.java) ([TaskRepositoryImpl.java](backend/src/main/java/com/taskmanager/repository/TaskRepositoryImpl.java)), and [TaskOwnershipQuery.java](backend/src/main/java/com/taskmanager/repository/TaskOwnershipQuery.java).
+- **Specification Pattern:** [TaskSpecifications.java](backend/src/main/java/com/taskmanager/repository/TaskSpecifications.java) composes dynamic non-null JPA Criteria `Predicate`s (`withFilters`).
+- **Strategy Pattern:** [TaskSortStrategy.java](backend/src/main/java/com/taskmanager/repository/TaskSortStrategy.java) with [PriorityTaskSortStrategy.java](backend/src/main/java/com/taskmanager/repository/PriorityTaskSortStrategy.java) and [DueDateTaskSortStrategy.java](backend/src/main/java/com/taskmanager/repository/DueDateTaskSortStrategy.java), validated for completeness via `EnumSet.allOf(TaskSort.class)` at startup in [TaskRepositoryImpl.java](backend/src/main/java/com/taskmanager/repository/TaskRepositoryImpl.java#L39-L41).
+- **DTO + Mapper Pattern:** Request/response Java records keep JPA `@Entity` classes out of API payloads ([UserResponse.java](backend/src/main/java/com/taskmanager/dto/response/UserResponse.java), [TaskResponse.java](backend/src/main/java/com/taskmanager/dto/response/TaskResponse.java)).
 - **Dependency Injection & Spring Singleton Beans:** Constructor-injected Spring `@Service`, `@Repository`, `@Component`, `@Configuration`, and `@Bean` singletons across the application.
-- **Centralized Global Exception Handling:** [GlobalExceptionHandler.java](src/main/java/com/taskmanager/exception/GlobalExceptionHandler.java) (`@RestControllerAdvice`) + [ApiException.java](src/main/java/com/taskmanager/exception/unchecked/ApiException.java) hierarchy.
+- **Centralized Global Exception Handling:** [GlobalExceptionHandler.java](backend/src/main/java/com/taskmanager/exception/GlobalExceptionHandler.java) (`@RestControllerAdvice`) + [ApiException.java](backend/src/main/java/com/taskmanager/exception/unchecked/ApiException.java) hierarchy.
 - **Builder / Factory / State / Observer Patterns:** *Not implemented* (documented in [design-patterns.md](docs/design-patterns.md#L88-L93) as unnecessary for DTO records and free status transitions).
 
 ### Honest Weaknesses & Areas for Improvement
 
-1. **Duplicated `overdue` rule:** Both `Task.isOverdue(LocalDate)` ([Task.java](src/main/java/com/taskmanager/model/Task.java#L122-L124)) and `TaskSpecifications.overduePredicate(...)` ([TaskSpecifications.java](src/main/java/com/taskmanager/repository/TaskSpecifications.java#L61-L73)) express the overdue condition so SQL filtering and Java response mapping stay decoupled; parity is verified across all 12 `(dueDate, status)` combinations in [TaskRepositoryDataJpaTest.java](src/test/java/com/taskmanager/repository/TaskRepositoryDataJpaTest.java).
+1. **Duplicated `overdue` rule:** Both `Task.isOverdue(LocalDate)` ([Task.java](backend/src/main/java/com/taskmanager/model/Task.java#L122-L124)) and `TaskSpecifications.overduePredicate(...)` ([TaskSpecifications.java](backend/src/main/java/com/taskmanager/repository/TaskSpecifications.java#L61-L73)) express the overdue condition so SQL filtering and Java response mapping stay decoupled; parity is verified across all 12 `(dueDate, status)` combinations in [TaskRepositoryDataJpaTest.java](backend/src/test/java/com/taskmanager/repository/TaskRepositoryDataJpaTest.java).
 2. **H2 test parity vs. MySQL:** H2's `MODE=MySQL` schema defaults to case-sensitive `UNIQUE` string comparison unless explicitly configured, whereas MySQL defaults to case-insensitive collation.
 3. **Production DDL management:** `ddl-auto=update` is convenient now, but real schema changes (column renames/drops) require Flyway/Liquibase migrations + `ddl-auto=validate`.
-4. **Jackson exception coupling:** [GlobalExceptionHandler.java](src/main/java/com/taskmanager/exception/GlobalExceptionHandler.java#L24) inspects `tools.jackson.databind.exc.InvalidFormatException` directly to produce helpful enum/date error messages.
+4. **Jackson exception coupling:** [GlobalExceptionHandler.java](backend/src/main/java/com/taskmanager/exception/GlobalExceptionHandler.java#L24) inspects `tools.jackson.databind.exc.InvalidFormatException` directly to produce helpful enum/date error messages.
 
 ---
 
@@ -631,7 +591,7 @@ Although this backend is Spring Boot/Hibernate (not Node.js), the repository exp
 |---|---|---:|---|
 | `@Tag("unit")` | Services, Mappers, Models, PatchRequest, CORS config, Exception Handler, Repo startup guard | `74` methods (`98` executions) | 13 classes (Mockito 5 / plain JUnit 6, fixed `Clock`) |
 | `@Tag("slice")` | HTTP validation/routing (`@WebMvcTest`) and JPA Criteria/SQL (`@DataJpaTest` on H2) | `39` methods (`40` executions) | 5 classes (3 WebMvc + 2 DataJpa) |
-| `@Tag("integration")` | Full-stack Spring context + MockMvc + Hibernate + H2 (`@SpringBootTest`) | `8` methods (`10` executions) | 1 class ([TaskManagementIntegrationTest.java](src/test/java/com/taskmanager/integration/TaskManagementIntegrationTest.java)) |
+| `@Tag("integration")` | Full-stack Spring context + MockMvc + Hibernate + H2 (`@SpringBootTest`) | `8` methods (`10` executions) | 1 class ([TaskManagementIntegrationTest.java](backend/src/test/java/com/taskmanager/integration/TaskManagementIntegrationTest.java)) |
 | **Total** | **Full Test Pyramid** | **`121` methods (`148` executions)** | **19 test classes** |
 
 #### Test Breakdown by File
@@ -662,26 +622,26 @@ Although this backend is Spring Boot/Hibernate (not Node.js), the repository exp
 
 ```bash
 # Run full clean build, all 148 test executions, JAR packaging, and 100% JaCoCo check
-./mvnw clean verify
+cd backend && ./mvnw clean verify
 
 # Run only tests (without package/verify check)
-./mvnw test
+cd backend && ./mvnw test
 
 # Filter by JUnit @Tag
-./mvnw test -Dgroups=unit
-./mvnw test -Dgroups=slice
-./mvnw test -Dgroups=integration
+cd backend && ./mvnw test -Dgroups=unit
+cd backend && ./mvnw test -Dgroups=slice
+cd backend && ./mvnw test -Dgroups=integration
 
 # Run one test class
-./mvnw test -Dtest=TaskServiceTest
+cd backend && ./mvnw test -Dtest=TaskServiceTest
 ```
 
 ### JaCoCo Coverage Configuration & Real Results
 
-- **Configuration ([pom.xml](pom.xml#L84-L137)):** `jacoco-maven-plugin` `0.8.16` prepares the agent before tests, writes the HTML report to `target/site/jacoco/index.html` (and XML to `target/site/jacoco/jacoco.xml`), and fails `mvn verify` if `BUNDLE` `LINE` or `BRANCH` coverage is below **`1.00` (`100%`)**.
+- **Configuration ([pom.xml](backend/pom.xml#L84-L137)):** `jacoco-maven-plugin` `0.8.16` prepares the agent before tests, writes the HTML report to `backend/target/site/jacoco/index.html` (and XML to `backend/target/site/jacoco/jacoco.xml`), and fails `mvn verify` if `BUNDLE` `LINE` or `BRANCH` coverage is below **`1.00` (`100%`)**.
 - **Exclusion:** `com/taskmanager/TaskManagerApplication.class` (Spring Boot `main()` entry point and pure `@Bean Clock` wiring).
 
-Measured from `./mvnw clean verify` (`35` analyzed classes, `0` missed items anywhere):
+Measured from `cd backend && ./mvnw clean verify` (`35` analyzed classes, `0` missed items anywhere):
 
 | Package | Line Coverage | Branch Coverage | Method Coverage | Instruction Coverage |
 |---|---:|---:|---:|---:|
@@ -697,7 +657,7 @@ Measured from `./mvnw clean verify` (`35` analyzed classes, `0` missed items any
 | `com.taskmanager.service` | `92/92` (`100.0%`) | `14/14` (`100.0%`) | `29/29` (`100.0%`) | `443/443` (`100.0%`) |
 | **Total (`35` classes)** | **`393/393` (`100.0%`)** | **`82/82` (`100.0%`)** | **`149/149` (`100.0%`)** | **`1892/1892` (`100.0%`)** |
 
-*(Open the visual report locally on macOS via `open target/site/jacoco/index.html`.)*
+*(Open the visual report locally on macOS via `open backend/target/site/jacoco/index.html`.)*
 
 ---
 
@@ -721,12 +681,12 @@ Measured from `./mvnw clean verify` (`35` analyzed classes, `0` missed items any
 
 | Service / Stage | Exact Image Tag | Why Chosen |
 |---|---|---|
-| API Builder ([Dockerfile](Dockerfile#L4)) | `maven:3.9.9-eclipse-temurin-21` | Full JDK 21 + Maven toolchain (`linux/amd64` for Render and `linux/arm64` for Apple Silicon) to compile and test |
-| API Runtime ([Dockerfile](Dockerfile#L16)) | `eclipse-temurin:21-jre-alpine` | JRE-only (no `javac`/Maven) on Alpine Linux for a small attack surface and minimal image footprint |
-| Local MySQL ([docker-compose.yml](docker-compose.yml#L3)) | `mysql:8.4` | LTS MySQL 8.4 matching the Aiven Cloud MySQL 8.4 engine version |
-| Prisma Studio ([Dockerfile.studio](Dockerfile.studio#L1)) | `node:22-bookworm-slim` | Debian Bookworm (`glibc` + `openssl`) ensures Prisma Studio's query engine runs reliably without Alpine `musl` library issues, while [Dockerfile.studio.dockerignore](Dockerfile.studio.dockerignore) keeps build context to only [prisma/schema.prisma](prisma/schema.prisma) |
+| API Builder ([Dockerfile](backend/Dockerfile#L4)) | `maven:3.9.9-eclipse-temurin-21` | Full JDK 21 + Maven toolchain (`linux/amd64` for Render and `linux/arm64` for Apple Silicon) to compile and test |
+| API Runtime ([Dockerfile](backend/Dockerfile#L16)) | `eclipse-temurin:21-jre-alpine` | JRE-only (no `javac`/Maven) on Alpine Linux for a small attack surface and minimal image footprint |
+| Local MySQL ([docker-compose.yml](backend/docker-compose.yml#L3)) | `mysql:8.4` | LTS MySQL 8.4 matching the Aiven Cloud MySQL 8.4 engine version |
+| Prisma Studio ([Dockerfile.studio](backend/Dockerfile.studio#L1)) | `node:22-bookworm-slim` | Debian Bookworm (`glibc` + `openssl`) ensures Prisma Studio's query engine runs reliably without Alpine `musl` library issues, while [Dockerfile.studio.dockerignore](backend/Dockerfile.studio.dockerignore) keeps build context to only [backend/prisma/schema.prisma](backend/prisma/schema.prisma) |
 
-### Docker Compose Architecture ([docker-compose.yml](docker-compose.yml))
+### Docker Compose Architecture ([docker-compose.yml](backend/docker-compose.yml))
 
 | Service | Container Role | Port Mapping | Volumes / Dependencies | Health Check |
 |---|---|---|---|---|
@@ -734,20 +694,20 @@ Measured from `./mvnw clean verify` (`35` analyzed classes, `0` missed items any
 | `api` | Built from `Dockerfile` (`prod` + `SPRINGDOC_ENABLED=true`) | `${PORT:-8080}:${PORT:-8080}` | `depends_on: db (service_healthy)`, bridge network `default` | `wget -qO- http://127.0.0.1:${PORT:-8080}/health` (every 5s) |
 | `prisma-studio` | Built from `Dockerfile.studio` | `${PRISMA_STUDIO_PORT:-5555}:5555` | `depends_on: api (service_healthy)` so Hibernate tables exist before Studio starts | `wget -qO- http://127.0.0.1:5555/` (every 5s) |
 
-- [.dockerignore](.dockerignore) excludes `.git`, `.github`, `.idea`, `.vscode`, `.DS_Store`, `target`, `logs`, `.env`, `.env.example`, `docs`, `postman`, `prisma`, `node_modules`, `*.md`, `Dockerfile`, `render.yaml`, `docker-compose.yml`, and Studio Docker files from the API image build context.
+- [backend/.dockerignore](backend/.dockerignore) excludes local files, secrets, docs, generated output, and Studio-only files from the API image build context.
 
 ### Docker Commands
 
 ```bash
 # Single-command full stack (MySQL + API + Web UI + Swagger + Prisma Studio)
-docker compose up --build
+docker compose --env-file backend/.env -f backend/docker-compose.yml up --build
 
 # Stop containers (preserve MySQL data) or reset everything including volumes
-docker compose down
-docker compose down -v
+docker compose --env-file backend/.env -f backend/docker-compose.yml down
+docker compose --env-file backend/.env -f backend/docker-compose.yml down -v
 
 # Build and run only the API container
-docker build -t task-management-api:local .
+docker build -f backend/Dockerfile -t task-management-api:local backend
 docker run --rm -p 8080:8080 \
   -e DB_URL="jdbc:mysql://host.docker.internal:3306/taskdb?allowPublicKeyRetrieval=true&useSSL=false" \
   -e DB_NAME=taskdb \
@@ -763,7 +723,7 @@ docker run --rm -p 8080:8080 \
 ### Prerequisites
 
 - **JDK `21`** (or newer, compiled with `--release 21`)
-- **Maven** (`3.9+`, or use included `./mvnw`)
+- **Maven** (`3.9+`, or use the wrapper in `backend/`)
 - **MySQL `8.x` / `8.4`** (only needed when running locally without Docker Compose)
 - **Docker Desktop** (for container / Compose workflows)
 
@@ -786,21 +746,21 @@ docker run --rm -p 8080:8080 \
    ```
 3. Configure `.env` (git-ignored) and export variables:
    ```bash
-   cp .env.example .env
+   cp backend/.env.example backend/.env
    # Edit .env and set your real DB_PASSWORD
    set -a
-   source .env
+   source backend/.env
    set +a
    ```
 4. Start the API:
    ```bash
-   ./mvnw spring-boot:run
+   cd backend && ./mvnw spring-boot:run
    ```
 
 ### Option 2: Run with Docker Only (Against Existing Local/Cloud MySQL)
 
 ```bash
-docker build -t task-management-api:local .
+docker build -f backend/Dockerfile -t task-management-api:local backend
 docker run --rm -p 10000:10000 \
   -e PORT=10000 \
   -e DB_URL="jdbc:mysql://host.docker.internal:3306/taskdb?allowPublicKeyRetrieval=true&useSSL=false" \
@@ -817,13 +777,13 @@ docker run --rm -p 10000:10000 \
 Starts `db` (MySQL 8.4), `api`, and `prisma-studio` with isolated defaults (`taskdb` / `taskuser` / `taskpass`) that do not collide with local port `3306` or `.env`:
 
 ```bash
-docker compose up --build
+docker compose --env-file backend/.env -f backend/docker-compose.yml up --build
 ```
 
 If port `8080` or `5555` is already occupied on your machine, override ports inline:
 
 ```bash
-PORT=18080 PRISMA_STUDIO_PORT=15555 DB_HOST_PORT=13307 docker compose up --build
+PORT=18080 PRISMA_STUDIO_PORT=15555 DB_HOST_PORT=13307 docker compose --env-file backend/.env -f backend/docker-compose.yml up --build
 ```
 
 ### Environment Variables Reference
@@ -853,7 +813,7 @@ PORT=18080 PRISMA_STUDIO_PORT=15555 DB_HOST_PORT=13307 docker compose up --build
 
 ## Ports and URLs Reference
 
-| Resource | Local Maven (`./mvnw spring-boot:run`) | Docker Compose (`docker compose up`) | Render Production (`render.yaml`) |
+| Resource | Local Maven (`cd backend && ./mvnw spring-boot:run`) | Docker Compose (`docker compose -f backend/docker-compose.yml up`) | Render Production (`render.yaml`) |
 |---|---|---|---|
 | **Built-in Web Frontend** | `http://localhost:8080/` | `http://localhost:8080/` | `https://task-management-api-bza7.onrender.com/` |
 | **Health Check** | `http://localhost:8080/health` | `http://localhost:8080/health` | `https://task-management-api-bza7.onrender.com/health` |
@@ -863,7 +823,7 @@ PORT=18080 PRISMA_STUDIO_PORT=15555 DB_HOST_PORT=13307 docker compose up --build
 | **OpenAPI 3.1 Spec** | `http://localhost:8080/v3/api-docs` | `http://localhost:8080/v3/api-docs` | Disabled by default (`SPRINGDOC_ENABLED=false`) |
 | **Prisma Studio (DB UI)** | `http://localhost:5555` *(when started via CLI)* | `http://localhost:5555` *(auto-started)* | Not deployed publicly (use local CLI/Workbench against Aiven) |
 | **MySQL Server Port** | `3306` (`localhost`) | `3307` on host -> `3306` inside network (`db:3306`) | `18820` on Aiven Cloud (`sslMode=REQUIRED`) |
-| **JaCoCo HTML Report** | `target/site/jacoco/index.html` | Generated inside Docker `build` stage; local via `./mvnw clean verify` | Uploaded as `jacoco-report` GitHub Actions artifact |
+| **JaCoCo HTML Report** | `backend/target/site/jacoco/index.html` | Generated inside Docker `build` stage; local via `cd backend && ./mvnw clean verify` | Uploaded as `jacoco-report` GitHub Actions artifact |
 
 ---
 
@@ -876,7 +836,7 @@ All **5 GitHub Actions workflows** live in [.github/workflows/](.github/workflow
 | [commit-check.yml](.github/workflows/commit-check.yml) | `pull_request` (`opened`, `synchronize`, `reopened`) | `commit-messages` | Full checkout (`fetch-depth: 0`) -> verifies every non-merge commit subject matches `type(scope): message` (`<= 72` chars) |
 | [pr-title-check.yml](.github/workflows/pr-title-check.yml) | `pull_request` (`opened`, `edited`, `synchronize`, `reopened`) | `pr-title` | Verifies PR title matches `type(scope): message` |
 | [version-check.yml](.github/workflows/version-check.yml) | `pull_request` targeting `main` (`opened`, `synchronize`, `reopened`) | `version` | Checkout `fetch-depth: 0` -> parses `<project>/<version>` with Python `ElementTree` -> requires valid `MAJOR.MINOR.PATCH(-SNAPSHOT)` strictly higher (`sort -V`) than `origin/main` |
-| [coverage.yml](.github/workflows/coverage.yml) | `pull_request` (`main`) & `push` (`main`) | `coverage` | Checkout -> Java 21 (`temurin`) + Maven cache -> `mvn -B verify` (enforces 100% LINE & BRANCH JaCoCo gate) -> uploads `target/site/jacoco/` as `jacoco-report` artifact |
+| [coverage.yml](.github/workflows/coverage.yml) | `pull_request` (`main`) & `push` (`main`) | `coverage` | Checkout -> Java 21 (`temurin`) + Maven cache -> `mvn -B verify` (enforces 100% LINE & BRANCH JaCoCo gate) -> uploads `backend/target/site/jacoco/` as `jacoco-report` artifact |
 | [sonarqube.yml](.github/workflows/sonarqube.yml) | `pull_request` (`main`, non-fork) & `push` (`main`) | `sonar` | Checkout (`fetch-depth: 0`) -> Java 21 + Maven cache -> if `SONAR_TOKEN` & `SONAR_*` vars exist, runs `mvn -B verify org.sonarsource.scanner.maven:sonar-maven-plugin:5.1.0.4751:sonar -Dsonar.qualitygate.wait=true` |
 
 *(Note: No separate Checkstyle/SpotBugs/Docker build CI workflow currently exists; code quality is analyzed by SonarCloud and test/coverage gates run in `mvn -B verify`.)*
@@ -898,7 +858,7 @@ flowchart TD
 
 ### How Deployment Works ([render.yaml](render.yaml))
 
-[render.yaml](render.yaml) defines one Render Blueprint Web Service (`task-management-api`) using `runtime: docker`, `dockerfilePath: ./Dockerfile`, `plan: free`, and `healthCheckPath: /health`. Because Render does not host a managed MySQL service, the container connects externally to **Aiven Cloud MySQL 8.4** using TLS.
+[render.yaml](render.yaml) defines one Render Blueprint Web Service (`task-management-api`) using `runtime: docker`, `rootDir: ./backend`, `dockerfilePath: ./Dockerfile`, `dockerContext: .`, `plan: free`, and `healthCheckPath: /health`. Because Render does not host a managed MySQL service, the container connects externally to **Aiven Cloud MySQL 8.4** using TLS.
 
 ### Step-by-Step Deployment Procedure
 
@@ -912,9 +872,9 @@ flowchart TD
    - `DB_PASSWORD` = `<your Aiven password>`
    - `CORS_ALLOWED_ORIGINS` = `https://task-management-api-bza7.onrender.com,http://localhost:3000,http://localhost:8080` *(update if frontend origins differ)*
 4. **How `PORT` & Health Check Work:**
-   - Render injects `PORT` dynamically (e.g. `10000`). [application-prod.properties](src/main/resources/application-prod.properties#L2-L3) binds Tomcat to `0.0.0.0:${PORT:8080}` while [render.yaml](render.yaml#L7) configures `healthCheckPath: /health`.
+   - Render injects `PORT` dynamically (e.g. `10000`). [application-prod.properties](backend/src/main/resources/application-prod.properties#L2-L3) binds Tomcat to `0.0.0.0:${PORT:8080}` while [render.yaml](render.yaml#L7) configures `healthCheckPath: /health`.
 5. **Auto-Deploy on Merge to `main`:**
-   - Every push or merged PR on `main` triggers Render to rebuild [Dockerfile](Dockerfile) (`./mvnw -B clean verify` -> Alpine runtime), swap traffic once `GET /health` returns `200`, and serve the updated app.
+   - Every push or merged PR on `main` triggers Render to rebuild [Dockerfile](backend/Dockerfile) (`cd backend && ./mvnw -B clean verify` -> Alpine runtime), swap traffic once `GET /health` returns `200`, and serve the updated app.
 
 ### Free-Tier Limitations, Verification & Rollback
 
@@ -930,10 +890,10 @@ flowchart TD
 
 ## Security and Configuration Notes
 
-- **Secrets management:** Never commit `.env` or real database/Sonar passwords. Keep `.env` in both [.gitignore](.gitignore) and [.dockerignore](.dockerignore), and mark production secrets with `sync: false` in [render.yaml](render.yaml).
+- **Secrets management:** Never commit `.env` or real database/Sonar passwords. Keep `.env` in both [.gitignore](.gitignore) and [.dockerignore](backend/.dockerignore), and mark production secrets with `sync: false` in [render.yaml](render.yaml).
 - **Fail-fast DB password:** `spring.datasource.password=${DB_PASSWORD}` intentionally omits a default so startup fails immediately if missing.
 - **Transport encryption:** Cloud MySQL connections must specify `sslMode=REQUIRED`; Prisma Studio uses `sslaccept=accept_invalid_certs` when inspecting Aiven's CA-signed certificate without a local CA file.
-- **CORS restriction:** [WebCorsConfig.java](src/main/java/com/taskmanager/config/WebCorsConfig.java) restricts cross-origin requests on `/api/**` strictly to origins listed in `CORS_ALLOWED_ORIGINS` (disallowed origins receive `403 Forbidden` on preflight).
+- **CORS restriction:** [WebCorsConfig.java](backend/src/main/java/com/taskmanager/config/WebCorsConfig.java) restricts cross-origin requests on `/api/**` strictly to origins listed in `CORS_ALLOWED_ORIGINS` (disallowed origins receive `403 Forbidden` on preflight).
 - **Non-root container & error hiding:** `Dockerfile` runs as non-root user `app`; `application-prod.properties` sets `server.error.include-message=never`, `include-binding-errors=never`, `include-stacktrace=never`, and disables Swagger UI by default (`SPRINGDOC_ENABLED=false`); `GlobalExceptionHandler` logs DB/server tracebacks internally while returning safe JSON messages to clients.
 
 ---
@@ -942,10 +902,10 @@ flowchart TD
 
 | Symptom / Error | Likely Cause | Fix |
 |---|---|---|
-| `Communications link failure` / `Connection refused` | Local MySQL is stopped or unreachable on `3306` | Start local MySQL (`brew services start mysql`) or run `docker compose up --build` |
-| `Access denied` or `Could not resolve placeholder 'DB_PASSWORD'` | `.env` not sourced in shell, or wrong `DB_USERNAME`/`DB_PASSWORD` | Run `set -a && source .env && set +a` locally and verify credentials in `.env` / Render |
+| `Communications link failure` / `Connection refused` | Local MySQL is stopped or unreachable on `3306` | Start local MySQL (`brew services start mysql`) or run `docker compose --env-file backend/.env -f backend/docker-compose.yml up --build` |
+| `Access denied` or `Could not resolve placeholder 'DB_PASSWORD'` | `.env` not sourced in shell, or wrong `DB_USERNAME`/`DB_PASSWORD` | Run `set -a && source backend/.env && set +a` locally and verify credentials in `.env` / Render |
 | `Authentication failed` or SSL error in Prisma Studio / Aiven JDBC | Missing TLS param on Aiven URL | Use `?sslMode=REQUIRED&serverTimezone=UTC` for `DB_URL` and `?sslaccept=accept_invalid_certs` for `PRISMA_DATABASE_URL` |
-| `Bind for 0.0.0.0:8080 failed: port is already allocated` (or `5555`) | Standalone API container or local `npx prisma studio` already occupies `8080`/`5555` | Stop existing container/process (`docker stop task-management-api`) or override ports (`PORT=18080 PRISMA_STUDIO_PORT=15555 docker compose up --build`) |
+| `Bind for 0.0.0.0:8080 failed: port is already allocated` (or `5555`) | Standalone API container or local `npx prisma studio` already occupies `8080`/`5555` | Stop existing container/process (`docker stop task-management-api`) or override ports (`PORT=18080 PRISMA_STUDIO_PORT=15555 docker compose --env-file backend/.env -f backend/docker-compose.yml up --build`) |
 | Render `/health` times out on first hit (`Operation timed out`) | Free-tier cold start after inactivity | Wait ~30–60s and retry `GET /health` |
 | GitHub Actions `429 Too Many Requests` from Maven Central (`Coverage` / `SonarQube`) | Transient rate limit on `repo.maven.apache.org` hitting shared runner IPs | Re-run failed jobs in GitHub Actions |
 
@@ -967,8 +927,8 @@ flowchart TD
 
 1. Create a feature/fix branch from `main`.
 2. Follow Conventional Commits (`type(scope): message`, max 72 chars — enforced by [commit-check.yml](.github/workflows/commit-check.yml) and [pr-title-check.yml](.github/workflows/pr-title-check.yml)).
-3. Bump `<version>` in [pom.xml](pom.xml#L16) above `main` (enforced by [version-check.yml](.github/workflows/version-check.yml)).
-4. Ensure `./mvnw clean verify` passes with **100% JaCoCo line & branch coverage** before opening a PR.
+3. Bump `<version>` in [pom.xml](backend/pom.xml#L16) above `main` (enforced by [version-check.yml](.github/workflows/version-check.yml)).
+4. Ensure `cd backend && ./mvnw clean verify` passes with **100% JaCoCo line & branch coverage** before opening a PR.
 
 ### License
 

@@ -1,0 +1,21 @@
+$kind: http-request
+name: Search overdue tasks (?overdue=true)
+description: "Checks overdue=true filtering. Note: past dueDates are rejected by the API on creation, so a task cannot be made overdue through the API without directly modifying data files; an empty array [] is therefore acceptable here."
+url: "{{baseUrl}}/api/tasks?overdue=true"
+method: GET
+queryParams:
+  overdue: "true"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 200 (ok)", function () { pm.response.to.have.status(200); });
+      pm.test("Every returned task (if any) has overdue=true and status!=DONE", function () {
+          const arr = pm.response.json();
+          pm.expect(arr).to.be.an("array");
+          arr.forEach(t => {
+              pm.expect(t.overdue).to.eql(true);
+              pm.expect(t.status).to.not.eql("DONE");
+          });
+      });
+    language: text/javascript
+order: 30000

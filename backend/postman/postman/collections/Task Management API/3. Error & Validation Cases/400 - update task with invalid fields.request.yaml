@@ -1,0 +1,32 @@
+$kind: http-request
+url: "{{baseUrl}}/api/tasks/{{taskIdFallback}}"
+method: PUT
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "",
+      "description": "{{longTaskDescription}}",
+      "status": null,
+      "userId": null
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      pm.collectionVariables.set("taskIdFallback", pm.collectionVariables.get("taskId") || "1");
+      pm.collectionVariables.set("longTaskDescription", "D".repeat(501));
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 400", function () { pm.response.to.have.status(400); });
+      pm.test("All invalid PUT task fields reported", function () {
+          const e = pm.response.json().errors;
+          pm.expect(e).to.have.property("title");
+          pm.expect(e).to.have.property("description");
+          pm.expect(e).to.have.property("status");
+          pm.expect(e).to.have.property("userId");
+      });
+    language: text/javascript
+order: 27000

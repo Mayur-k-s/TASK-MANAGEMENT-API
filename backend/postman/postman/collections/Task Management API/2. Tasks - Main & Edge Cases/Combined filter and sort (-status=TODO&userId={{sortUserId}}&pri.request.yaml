@@ -1,0 +1,31 @@
+$kind: http-request
+name: Combined filter and sort (?status=TODO&userId={{sortUserId}}&priority=HIGH&sort=dueDate)
+description: Verifies status, userId, priority filters and dueDate sort work together.
+url: "{{baseUrl}}/api/tasks?status=TODO&userId={{sortUserId}}&priority=HIGH&sort=dueDate"
+method: GET
+queryParams:
+  status: TODO
+  userId: "{{sortUserId}}"
+  priority: HIGH
+  sort: dueDate
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 200 (ok)", function () { pm.response.to.have.status(200); });
+      pm.test("Matches all filters and sorted by dueDate", function () {
+          const arr = pm.response.json();
+          const uid = Number(pm.collectionVariables.get("sortUserId"));
+          pm.expect(arr).to.be.an("array");
+          pm.expect(arr.length).to.eql(2);
+          arr.forEach(t => {
+              pm.expect(t.status).to.eql("TODO");
+              pm.expect(t.userId).to.eql(uid);
+              pm.expect(t.priority).to.eql("HIGH");
+          });
+          pm.expect(arr.map(t => t.dueDate)).to.eql([
+              pm.collectionVariables.get("sortDueSoon"),
+              pm.collectionVariables.get("sortDueLate")
+          ]);
+      });
+    language: text/javascript
+order: 40000

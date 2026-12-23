@@ -1,0 +1,25 @@
+$kind: http-request
+url: "{{baseUrl}}/api/tasks"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "Lowercase status task",
+      "status": "todo",
+      "userId": {{userIdFallback}}
+    }
+scripts:
+  - type: beforeRequest
+    code: pm.collectionVariables.set("userIdFallback", pm.collectionVariables.get("userId") || "1");
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 400", function () { pm.response.to.have.status(400); });
+      pm.test("Message lists valid statuses", function () {
+          pm.expect(pm.response.json().message).to.include("Valid statuses");
+      });
+    language: text/javascript
+order: 20000

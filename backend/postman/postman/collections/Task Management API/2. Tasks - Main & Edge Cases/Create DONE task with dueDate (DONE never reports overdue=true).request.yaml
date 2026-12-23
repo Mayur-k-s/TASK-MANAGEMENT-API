@@ -1,0 +1,39 @@
+$kind: http-request
+description: Verifies a DONE task reports overdue=false even with a dueDate.
+url: "{{baseUrl}}/api/tasks"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "Completed task with dueDate",
+      "status": "DONE",
+      "dueDate": "{{futureDate}}",
+      "userId": {{userId}}
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      function localDateOffset(days) {
+          const d = new Date();
+          d.setDate(d.getDate() + days);
+          const y = d.getFullYear();
+          const m = String(d.getMonth() + 1).padStart(2, "0");
+          const day = String(d.getDate()).padStart(2, "0");
+          return `${y}-${m}-${day}`;
+      }
+      pm.collectionVariables.set("futureDate", localDateOffset(10));
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 201 (created)", function () { pm.response.to.have.status(201); });
+      pm.test("DONE task has overdue=false", function () {
+          const data = pm.response.json();
+          pm.expect(data.status).to.eql("DONE");
+          pm.expect(data.overdue).to.eql(false);
+          pm.collectionVariables.set("taskDoneDueId", data.id);
+      });
+    language: text/javascript
+order: 27000

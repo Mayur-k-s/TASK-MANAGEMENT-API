@@ -1,0 +1,35 @@
+$kind: http-request
+name: Create task (explicit null status/priority -> defaults, digits-only title, empty description)
+description: "Edge case: explicit null status defaults to TODO, explicit null priority defaults to MEDIUM, digits-only title and empty description preserved."
+url: "{{baseUrl}}/api/tasks"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "12345",
+      "description": "",
+      "status": null,
+      "priority": null,
+      "userId": {{userId2}}
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 201 (created)", function () { pm.response.to.have.status(201); });
+      pm.test("Null status/priority default and digits title/empty description accepted", function () {
+          const data = pm.response.json();
+          pm.expect(data.id).to.be.a("number");
+          pm.expect(data.title).to.eql("12345");
+          pm.expect(data.description).to.eql("");
+          pm.expect(data.status).to.eql("TODO");
+          pm.expect(data.priority).to.eql("MEDIUM");
+          pm.expect(data.dueDate).to.be.null;
+          pm.expect(data.overdue).to.eql(false);
+          pm.expect(data.userId).to.eql(Number(pm.collectionVariables.get("userId2")));
+          pm.collectionVariables.set("taskId4", data.id);
+      });
+    language: text/javascript
+order: 4000

@@ -1,0 +1,31 @@
+$kind: http-request
+name: 400 - create user exceeding max lengths (name > 100, email > 254)
+url: "{{baseUrl}}/api/users"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "{{longName}}",
+      "email": "{{longEmail}}"
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      pm.collectionVariables.set("longName", "A".repeat(101));
+      const local = "a".repeat(40);
+      const domain = "b".repeat(60) + "." + "c".repeat(60) + "." + "d".repeat(60) + "." + "e".repeat(27) + ".com";
+      pm.collectionVariables.set("longEmail", local + "@" + domain);
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 400", function () { pm.response.to.have.status(400); });
+      pm.test("Max length errors returned for both name and email", function () {
+          const e = pm.response.json().errors;
+          pm.expect(e.name).to.include("name must be at most 100 characters");
+          pm.expect(e.email).to.include("email must be at most 254 characters");
+      });
+    language: text/javascript
+order: 8000

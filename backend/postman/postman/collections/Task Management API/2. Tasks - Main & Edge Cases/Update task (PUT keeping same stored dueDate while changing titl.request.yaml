@@ -1,0 +1,30 @@
+$kind: http-request
+name: Update task (PUT keeping same stored dueDate while changing title)
+description: PUT keeping the same stored dueDate while changing title succeeds (200).
+url: "{{baseUrl}}/api/tasks/{{taskDueFutureId}}"
+method: PUT
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "Future due date updated",
+      "description": "Updated title",
+      "status": "TODO",
+      "userId": {{userId}},
+      "dueDate": "{{futureDate}}"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 200 (ok)", function () { pm.response.to.have.status(200); });
+      pm.test("Title changed, dueDate kept, priority defaults to MEDIUM", function () {
+          const data = pm.response.json();
+          pm.expect(data.title).to.eql("Future due date updated");
+          pm.expect(data.dueDate).to.eql(pm.collectionVariables.get("futureDate"));
+          pm.expect(data.priority).to.eql("MEDIUM");
+          pm.expect(data.overdue).to.eql(false);
+      });
+    language: text/javascript
+order: 28000

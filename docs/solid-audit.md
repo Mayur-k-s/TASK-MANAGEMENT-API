@@ -2,7 +2,7 @@
 
 ## 1. Architecture Summary
 
-This is a Java 27 / Spring Boot 4.1.2 REST API (`com.taskmanager`) for managing users and tasks backed by MySQL via Spring Data JPA and Hibernate (`pom.xml`, 36 files / 1,370 LOC in `src/main/java`).
+This is a Java 21 / Spring Boot 4.1.2 REST API (`com.taskmanager`) for managing users and tasks backed by MySQL via Spring Data JPA and Hibernate (`backend/pom.xml`, 36 files / 1,370 LOC in `backend/src/main/java`).
 It follows a clean 3-tier layout (`Controller -> Service -> Repository`) with separate Bean-Validated request/response records (`dto/request`, `dto/response`) and stateless `@Component` mappers (`mapper/`).
 `Task` owns domain behavior (`isOverdue`, `effectivePriority`) alongside `TaskPriority` / `TaskStatus` defaults, while `TaskRepositoryCustom` (`TaskRepositoryImpl` + `TaskSpecifications`) isolates JPA Criteria queries behind `TaskRepository`.
 `UserService` depends only on the narrow `TaskOwnershipQuery` slice, and `TaskSort` stays web-agnostic while `GlobalExceptionHandler` handles `ApiException` subclasses and `@EnumLabel`-annotated enums polymorphically.
@@ -72,7 +72,7 @@ An injectable `Clock` bean on `TaskManagerApplication` keeps time-based due-date
 1. **Duplicate SQL overdue business rule (`S`)**
    - **Principle violated:** S — Single Responsibility
    - **Severity:** Medium
-   - **Evidence:** `src/main/java/com/taskmanager/repository/TaskSpecifications.java:82-94`
+   - **Evidence:** `backend/src/main/java/com/taskmanager/repository/TaskSpecifications.java:82-94`
      ```java
      if (overdue != null) {
          // Mirrors Task.isOverdue(today) at the SQL level.
@@ -89,7 +89,7 @@ An injectable `Clock` bean on `TaskManagerApplication` keeps time-based due-date
 2. **Closed sort/filter wiring requires editing `TaskSpecifications` for new variants (`O`)**
    - **Principle violated:** O — Open/Closed
    - **Severity:** Low
-   - **Evidence:** `src/main/java/com/taskmanager/repository/TaskSpecifications.java:35-39, 64-96`
+   - **Evidence:** `backend/src/main/java/com/taskmanager/repository/TaskSpecifications.java:35-39, 64-96`
      ```java
      public TaskSpecifications() {
          this(Map.of(
@@ -107,7 +107,7 @@ An injectable `Clock` bean on `TaskManagerApplication` keeps time-based due-date
 1. **Direct `new TaskSpecifications()` instantiation instead of abstraction injection (`D`)**
    - **Principle violated:** D — Dependency Inversion
    - **Severity:** Low
-   - **Evidence:** `src/main/java/com/taskmanager/repository/TaskRepositoryImpl.java:21-22`
+   - **Evidence:** `backend/src/main/java/com/taskmanager/repository/TaskRepositoryImpl.java:21-22`
      ```java
      private final EntityManager em;
      private final TaskSpecifications specifications = new TaskSpecifications();
@@ -122,7 +122,7 @@ An injectable `Clock` bean on `TaskManagerApplication` keeps time-based due-date
 1. **Service retains due-date validation helper and direct `UserRepository` lookup (`S`)**
    - **Principle violated:** S — Single Responsibility
    - **Severity:** Low
-   - **Evidence:** `src/main/java/com/taskmanager/service/TaskService.java:32, 113-128`
+   - **Evidence:** `backend/src/main/java/com/taskmanager/service/TaskService.java:32, 113-128`
      ```java
      private User findUser(Long userId) {
          return users.findById(userId).orElseThrow(() -> new ResourceNotFoundException("User", userId));
@@ -140,7 +140,7 @@ An injectable `Clock` bean on `TaskManagerApplication` keeps time-based due-date
 1. **Implicit `record`-only contract in default `changedFields()` (`L`)**
    - **Principle violated:** L — Liskov Substitution
    - **Severity:** Low
-   - **Evidence:** `src/main/java/com/taskmanager/dto/request/PatchRequest.java:11-16`
+   - **Evidence:** `backend/src/main/java/com/taskmanager/dto/request/PatchRequest.java:11-16`
      ```java
      default List<String> changedFields() {
          List<String> fields = new ArrayList<>();
@@ -163,7 +163,7 @@ An injectable `Clock` bean on `TaskManagerApplication` keeps time-based due-date
 1. **Special-case `LocalDate` check and direct Jackson `InvalidFormatException` coupling (`O`, `D`)**
    - **Principle violated:** O — Open/Closed, D — Dependency Inversion
    - **Severity:** Low
-   - **Evidence:** `src/main/java/com/taskmanager/exception/GlobalExceptionHandler.java:22, 49-63`
+   - **Evidence:** `backend/src/main/java/com/taskmanager/exception/GlobalExceptionHandler.java:22, 49-63`
      ```java
      import tools.jackson.databind.exc.InvalidFormatException;
      ...

@@ -1,0 +1,23 @@
+$kind: http-request
+url: "{{baseUrl}}/api/users/{{userIdFallback}}"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "12345"
+    }
+scripts:
+  - type: beforeRequest
+    code: pm.collectionVariables.set("userIdFallback", pm.collectionVariables.get("userId") || "1");
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 400", function () { pm.response.to.have.status(400); });
+      pm.test("Name validation error returned", function () {
+          pm.expect(pm.response.json().errors.name).to.include("name must contain at least one letter");
+      });
+    language: text/javascript
+order: 11000

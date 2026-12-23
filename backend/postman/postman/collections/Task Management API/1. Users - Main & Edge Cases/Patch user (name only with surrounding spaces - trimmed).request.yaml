@@ -1,0 +1,25 @@
+$kind: http-request
+name: Patch user (name only with surrounding spaces -> trimmed)
+description: PATCH updates only name (trims surrounding whitespace) and leaves email unchanged.
+url: "{{baseUrl}}/api/users/{{userId}}"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "  Mayur Patched  "
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 200 (ok)", function () { pm.response.to.have.status(200); });
+      pm.test("Name patched/trimmed and email unchanged", function () {
+          const data = pm.response.json();
+          pm.expect(data.id).to.eql(Number(pm.collectionVariables.get("userId")));
+          pm.expect(data.name).to.eql("Mayur Patched");
+          pm.expect(data.email).to.eql(pm.collectionVariables.get("userEmailAltCase"));
+      });
+    language: text/javascript
+order: 8000

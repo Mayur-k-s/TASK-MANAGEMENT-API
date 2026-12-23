@@ -1,0 +1,17 @@
+$kind: http-request
+url: "{{baseUrl}}/api/users/{{userIdFallback}}"
+method: DELETE
+scripts:
+  - type: beforeRequest
+    code: pm.collectionVariables.set("userIdFallback", pm.collectionVariables.get("userId") || "1");
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 409", function () { pm.response.to.have.status(409); });
+      pm.test("Message mentions still has tasks", function () {
+          const body = pm.response.json();
+          pm.expect(body.status).to.eql(409);
+          pm.expect(body.message).to.include("still has tasks");
+      });
+    language: text/javascript
+order: 65000

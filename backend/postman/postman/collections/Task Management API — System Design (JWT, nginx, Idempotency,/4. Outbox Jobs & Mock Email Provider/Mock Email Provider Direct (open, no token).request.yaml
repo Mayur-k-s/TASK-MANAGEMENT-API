@@ -1,0 +1,19 @@
+$kind: http-request
+url: "{{appUrl}}/mock/email"
+method: POST
+headers:
+  Content-Type: application/json
+  Idempotency-Key: manual-mock-key-{{$timestamp}}
+body:
+  type: text
+  content: |-
+    {
+      "to": "alice@example.com",
+      "subject": "Test",
+      "body": "Hello from mock"
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('Status is 200', () => pm.response.to.have.status(200));
+    language: text/javascript
+order: 4000

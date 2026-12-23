@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{baseUrl}}/api/tasks?sort=title"
+method: GET
+queryParams:
+  sort: title
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 400 (invalid sort)", function () { pm.response.to.have.status(400); });
+      pm.test("Exact sort error message returned", function () {
+          pm.expect(pm.response.json().message).to.eql("sort must be priority or dueDate");
+      });
+    language: text/javascript
+order: 38000

@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{baseUrl}}/api/tasks?status=todo"
+method: GET
+queryParams:
+  status: todo
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 400 (case-sensitive query enum)", function () { pm.response.to.have.status(400); });
+      pm.test("Type mismatch message mentions todo", function () {
+          pm.expect(pm.response.json().message).to.include("Invalid value 'todo' for parameter 'status'");
+      });
+    language: text/javascript
+order: 36000

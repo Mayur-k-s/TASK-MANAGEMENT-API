@@ -1,0 +1,25 @@
+$kind: http-request
+description: Changes only title on taskId; other fields remain unchanged.
+url: "{{baseUrl}}/api/tasks/{{taskId}}"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "Patched README title"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 200 (ok)", function () { pm.response.to.have.status(200); });
+      pm.test("Only title changed", function () {
+          const data = pm.response.json();
+          pm.expect(data.title).to.eql("Patched README title");
+          pm.expect(data.description).to.eql("Done");
+          pm.expect(data.status).to.eql("IN_PROGRESS");
+          pm.expect(data.userId).to.eql(Number(pm.collectionVariables.get("userId")));
+      });
+    language: text/javascript
+order: 19000

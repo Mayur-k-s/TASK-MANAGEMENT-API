@@ -1,0 +1,33 @@
+$kind: http-request
+name: Create second user (trims name whitespace & allows Unicode letter)
+description: Verifies leading/trailing whitespace is trimmed from name and Unicode letters + digits are accepted.
+url: "{{baseUrl}}/api/users"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "  José 2nd  ",
+      "email": "{{userEmail2}}"
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      const suffix = Date.now() + "_" + Math.floor(1000 + Math.random() * 9000);
+      pm.collectionVariables.set("userEmail2", "jose" + suffix + "@example.com");
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 201 (created)", function () { pm.response.to.have.status(201); });
+      pm.test("Name is trimmed and Unicode/digits preserved", function () {
+          const data = pm.response.json();
+          pm.expect(data.id).to.be.a("number");
+          pm.expect(data.id).to.not.eql(Number(pm.collectionVariables.get("userId")));
+          pm.expect(data.name).to.eql("José 2nd");
+          pm.expect(data.email).to.eql(pm.collectionVariables.get("userEmail2"));
+          pm.collectionVariables.set("userId2", data.id);
+      });
+    language: text/javascript
+order: 2000

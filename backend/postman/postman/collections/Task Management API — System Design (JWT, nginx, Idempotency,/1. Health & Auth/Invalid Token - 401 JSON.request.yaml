@@ -1,0 +1,13 @@
+$kind: http-request
+name: Invalid Token -> 401 JSON
+url: "{{baseUrl}}/api/tasks"
+method: GET
+headers:
+  Authorization: "{{bearer_token_0tpm}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Status is 401', () => pm.response.to.have.status(401));
+      pm.test('Returns JSON message', () => pm.expect(pm.response.json().message).to.be.a('string'));
+    language: text/javascript
+order: 5000

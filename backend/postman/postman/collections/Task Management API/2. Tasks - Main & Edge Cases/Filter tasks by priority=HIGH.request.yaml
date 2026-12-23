@@ -1,0 +1,20 @@
+$kind: http-request
+description: Every returned task must have priority=HIGH.
+url: "{{baseUrl}}/api/tasks?priority=HIGH"
+method: GET
+queryParams:
+  priority: HIGH
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 200 (ok)", function () { pm.response.to.have.status(200); });
+      pm.test("Every returned task is HIGH priority", function () {
+          const arr = pm.response.json();
+          pm.expect(arr).to.be.an("array").that.is.not.empty;
+          arr.forEach(t => pm.expect(t.priority).to.eql("HIGH"));
+          const ids = arr.map(t => t.id);
+          pm.expect(ids).to.include(Number(pm.collectionVariables.get("sortTaskHighSoonId")));
+          pm.expect(ids).to.include(Number(pm.collectionVariables.get("sortTaskHighLateId")));
+      });
+    language: text/javascript
+order: 37000

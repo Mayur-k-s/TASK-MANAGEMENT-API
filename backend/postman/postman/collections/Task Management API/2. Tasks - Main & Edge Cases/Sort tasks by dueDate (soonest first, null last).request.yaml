@@ -1,0 +1,22 @@
+$kind: http-request
+description: Verifies sort=dueDate puts soonest dueDate first and null dueDate last.
+url: "{{baseUrl}}/api/tasks?userId={{sortUserId}}&sort=dueDate"
+method: GET
+queryParams:
+  userId: "{{sortUserId}}"
+  sort: dueDate
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 200 (ok)", function () { pm.response.to.have.status(200); });
+      pm.test("Ordered soonest dueDate first and null last", function () {
+          const arr = pm.response.json();
+          pm.expect(arr.map(t => t.dueDate)).to.eql([
+              pm.collectionVariables.get("sortDueSoon"),
+              pm.collectionVariables.get("sortDueMid"),
+              pm.collectionVariables.get("sortDueLate"),
+              null
+          ]);
+      });
+    language: text/javascript
+order: 39000

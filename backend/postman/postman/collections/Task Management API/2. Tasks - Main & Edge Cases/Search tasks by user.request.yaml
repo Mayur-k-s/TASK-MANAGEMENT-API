@@ -1,0 +1,21 @@
+$kind: http-request
+url: "{{baseUrl}}/api/tasks?userId={{userId}}"
+method: GET
+queryParams:
+  userId: "{{userId}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 200 (ok)", function () { pm.response.to.have.status(200); });
+      pm.test("Only tasks belonging to userId are returned", function () {
+          const uid = Number(pm.collectionVariables.get("userId"));
+          const arr = pm.response.json();
+          pm.expect(arr).to.be.an("array").that.is.not.empty;
+          arr.forEach(t => pm.expect(t.userId).to.eql(uid));
+          const ids = arr.map(t => t.id);
+          pm.expect(ids).to.include(Number(pm.collectionVariables.get("taskId")));
+          pm.expect(ids).to.include(Number(pm.collectionVariables.get("taskId2")));
+          pm.expect(ids).to.not.include(Number(pm.collectionVariables.get("taskId3")));
+      });
+    language: text/javascript
+order: 10000

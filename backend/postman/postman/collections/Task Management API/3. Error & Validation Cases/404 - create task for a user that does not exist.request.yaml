@@ -1,0 +1,21 @@
+$kind: http-request
+url: "{{baseUrl}}/api/tasks"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "Orphan task",
+      "userId": 999999
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 404", function () { pm.response.to.have.status(404); });
+      pm.test("Message mentions User 999999 not found", function () {
+          pm.expect(pm.response.json().message).to.eql("User 999999 not found");
+      });
+    language: text/javascript
+order: 51000

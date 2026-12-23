@@ -1,0 +1,28 @@
+$kind: http-request
+url: "{{baseUrl}}/api/users"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Copy Exact",
+      "email": "{{dupExactEmail}}"
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      const stored = pm.collectionVariables.get("userEmailAltCase") || pm.collectionVariables.get("userEmail");
+      pm.collectionVariables.set("dupExactEmail", stored);
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 409", function () { pm.response.to.have.status(409); });
+      pm.test("Message mentions already used", function () {
+          const body = pm.response.json();
+          pm.expect(body.status).to.eql(409);
+          pm.expect(body.message).to.include("already used");
+      });
+    language: text/javascript
+order: 61000

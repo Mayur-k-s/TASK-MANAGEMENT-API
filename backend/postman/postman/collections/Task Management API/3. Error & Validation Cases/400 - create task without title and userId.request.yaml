@@ -1,0 +1,22 @@
+$kind: http-request
+url: "{{baseUrl}}/api/tasks"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": ""
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 400 (validation)", function () { pm.response.to.have.status(400); });
+      pm.test("Both title and userId reported", function () {
+          const e = pm.response.json().errors;
+          pm.expect(e.title).to.include("title is required");
+          pm.expect(e.userId).to.include("userId is required");
+      });
+    language: text/javascript
+order: 14000

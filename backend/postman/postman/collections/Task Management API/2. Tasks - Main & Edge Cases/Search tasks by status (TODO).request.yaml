@@ -1,0 +1,19 @@
+$kind: http-request
+url: "{{baseUrl}}/api/tasks?status=TODO"
+method: GET
+queryParams:
+  status: TODO
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 200 (ok)", function () { pm.response.to.have.status(200); });
+      pm.test("Non-empty TODO results include taskId and taskId4", function () {
+          const arr = pm.response.json();
+          pm.expect(arr).to.be.an("array").that.is.not.empty;
+          arr.forEach(t => pm.expect(t.status).to.eql("TODO"));
+          const ids = arr.map(t => t.id);
+          pm.expect(ids).to.include(Number(pm.collectionVariables.get("taskId")));
+          pm.expect(ids).to.include(Number(pm.collectionVariables.get("taskId4")));
+      });
+    language: text/javascript
+order: 7000

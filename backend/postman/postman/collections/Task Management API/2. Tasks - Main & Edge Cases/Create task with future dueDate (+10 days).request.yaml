@@ -1,0 +1,40 @@
+$kind: http-request
+description: Creates a task with local future dueDate (+10 days) and verifies overdue=false.
+url: "{{baseUrl}}/api/tasks"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "Future due date task",
+      "dueDate": "{{futureDate}}",
+      "userId": {{userId}}
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      function localDateOffset(days) {
+          const d = new Date();
+          d.setDate(d.getDate() + days);
+          const y = d.getFullYear();
+          const m = String(d.getMonth() + 1).padStart(2, "0");
+          const day = String(d.getDate()).padStart(2, "0");
+          return `${y}-${m}-${day}`;
+      }
+      pm.collectionVariables.set("futureDate", localDateOffset(10));
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 201 (created)", function () { pm.response.to.have.status(201); });
+      pm.test("dueDate echoed back and overdue is false", function () {
+          const data = pm.response.json();
+          pm.expect(data.id).to.be.a("number");
+          pm.expect(data.dueDate).to.eql(pm.collectionVariables.get("futureDate"));
+          pm.expect(data.overdue).to.eql(false);
+          pm.expect(data.priority).to.eql("MEDIUM");
+          pm.collectionVariables.set("taskDueFutureId", data.id);
+      });
+    language: text/javascript
+order: 25000

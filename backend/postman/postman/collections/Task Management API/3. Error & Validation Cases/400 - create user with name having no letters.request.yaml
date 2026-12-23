@@ -1,0 +1,24 @@
+$kind: http-request
+description: Tests @Pattern requiring at least one Unicode letter in user name.
+url: "{{baseUrl}}/api/users"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "12345!@#",
+      "email": "valid@example.com"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 400", function () { pm.response.to.have.status(400); });
+      pm.test("Name letter requirement error returned", function () {
+          const e = pm.response.json().errors;
+          pm.expect(e.name).to.include("name must contain at least one letter");
+          pm.expect(e).to.not.have.property("email");
+      });
+    language: text/javascript
+order: 5000

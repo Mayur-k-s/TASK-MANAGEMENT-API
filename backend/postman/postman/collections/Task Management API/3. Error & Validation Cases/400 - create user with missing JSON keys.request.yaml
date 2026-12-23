@@ -1,0 +1,19 @@
+$kind: http-request
+url: "{{baseUrl}}/api/users"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: "{}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 400", function () { pm.response.to.have.status(400); });
+      pm.test("Missing fields are reported", function () {
+          const e = pm.response.json().errors;
+          pm.expect(e).to.have.property("name");
+          pm.expect(e).to.have.property("email");
+      });
+    language: text/javascript
+order: 4000

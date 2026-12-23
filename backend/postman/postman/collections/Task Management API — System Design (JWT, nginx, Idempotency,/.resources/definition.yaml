@@ -1,0 +1,51 @@
+$kind: collection
+name: Task Management API — System Design (JWT, nginx, Idempotency, Cursor, Outbox)
+description: |-
+  Complete Day 1 & Day 2 verification collection.
+
+  Run all folders in order via Collection Runner (Delay: 300ms so nginx 5r/s rate limit does not trigger).
+  All requests use http://localhost:8080 (nginx gateway).
+variables:
+  - key: baseUrl
+    value: http://localhost:8080
+    disabled: false
+    secret: false
+  - key: appUrl
+    value: http://localhost:8080
+    disabled: false
+    secret: false
+  - key: aliceToken
+    value: ""
+    disabled: false
+    secret: false
+  - key: bobToken
+    value: ""
+    disabled: false
+    secret: false
+  - key: aliceTaskId
+    value: "1"
+    disabled: false
+    secret: false
+  - key: idempotencyKey
+    value: ""
+    disabled: false
+    secret: false
+  - key: idempotentTitle
+    value: ""
+    disabled: false
+    secret: false
+  - key: createdTaskId
+    value: ""
+    disabled: false
+    secret: false
+  - key: nextCursor
+    value: ""
+    disabled: false
+    secret: false
+  - key: jobId
+    value: "1"
+    disabled: false
+    secret: false
+  - key: bearer_token_0tpm
+    secret: true
+    disabled: false

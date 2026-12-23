@@ -1,0 +1,19 @@
+$kind: http-request
+name: Search tasks with empty query params (?status=&userId= returns all)
+description: "Edge case: empty optional query parameters are treated as null (unfiltered)."
+url: "{{baseUrl}}/api/tasks?status=&userId="
+method: GET
+queryParams:
+  status: ""
+  userId: ""
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 200 (ok)", function () { pm.response.to.have.status(200); });
+      pm.test("Returns all tasks including taskId and taskId3", function () {
+          const ids = pm.response.json().map(t => t.id);
+          pm.expect(ids).to.include(Number(pm.collectionVariables.get("taskId")));
+          pm.expect(ids).to.include(Number(pm.collectionVariables.get("taskId3")));
+      });
+    language: text/javascript
+order: 6000

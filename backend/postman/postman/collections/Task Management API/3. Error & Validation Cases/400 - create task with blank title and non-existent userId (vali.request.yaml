@@ -1,0 +1,23 @@
+$kind: http-request
+name: 400 - create task with blank title and non-existent userId (validation runs before 404)
+description: "Edge case: @Valid validation runs before service checks user existence, so it returns 400 rather than 404."
+url: "{{baseUrl}}/api/tasks"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "",
+      "userId": 999999
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 400 (validation precedes user lookup)", function () { pm.response.to.have.status(400); });
+      pm.test("Title validation error returned", function () {
+          pm.expect(pm.response.json().errors.title).to.include("title is required");
+      });
+    language: text/javascript
+order: 16000

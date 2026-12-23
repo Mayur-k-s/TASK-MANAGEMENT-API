@@ -1,0 +1,33 @@
+$kind: http-request
+url: "{{baseUrl}}/api/tasks/{{taskIdFallback}}"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "dueDate": "{{pastDate}}"
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      function localDateOffset(days) {
+          const d = new Date();
+          d.setDate(d.getDate() + days);
+          const y = d.getFullYear();
+          const m = String(d.getMonth() + 1).padStart(2, "0");
+          const day = String(d.getDate()).padStart(2, "0");
+          return `${y}-${m}-${day}`;
+      }
+      pm.collectionVariables.set("taskIdFallback", pm.collectionVariables.get("taskId") || "1");
+      pm.collectionVariables.set("pastDate", localDateOffset(-10));
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 400", function () { pm.response.to.have.status(400); });
+      pm.test("Message mentions dueDate", function () {
+          pm.expect(pm.response.json().message).to.include("dueDate");
+      });
+    language: text/javascript
+order: 33000

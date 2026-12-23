@@ -1,0 +1,17 @@
+$kind: collection
+name: Fake Email Provider — /mock/email (Pass, Duplicate, Flaky 500s)
+description: |-
+  Demonstrates the flaky fake email provider (POST /mock/email).
+
+  How to see SOME PASS (200) and SOME FAIL (500):
+  1. Start api with failure rate 0.3:
+     MOCK_FAILURE_RATE=0.3 docker compose up -d api
+  2. Run this collection in Postman Collection Runner (Delay: 0ms).
+     - ~70% return 200 (green PASS)
+     - ~30% return 500 (red FAIL)
+     - Duplicate key returns 200 with status: 'duplicate_ignored'
+  3. Restore api when done:
+     MOCK_FAILURE_RATE=0.0 docker compose up -d api
+variables:
+  baseUrl: http://localhost:8080
+  mockKey: ""
